@@ -354,6 +354,7 @@ const musicPersonDetailArchiveStates = new Map();
 let musicPersonIdentityMotion = null;
 let musicPersonSelection = null;
 const musicPersonFocusOwners = new WeakSet();
+const musicPersonIdentityRevealVisits = new Set();
 const musicPersonDetailArchiveRows = new Map();
 const musicPersonTaggedShowHydrationCache = new Map();
 const musicPersonTaggedShowHydrationRequests = new Map();
@@ -14827,8 +14828,12 @@ function advanceMusicPeopleSignatureShimmer(effect, elapsed, budget = Infinity) 
 }
 
 function startMusicPersonIdentityMotion() {
-  if (musicPersonIdentityMotion || !personDetail?.querySelector("[data-person-signature]")) return;
-  const note = personDetail.querySelector("[data-person-signature]"), effect = note._echoNoteEffect;
+  const note = personDetail?.querySelector("[data-person-signature]");
+  if (!note) return;
+  const context = v3RouteContext, entryKey = JSON.stringify([context.entry || "", note.dataset.signatureId || personDetail.dataset.personIdentity]);
+  if (musicPersonIdentityMotion?.entryKey === entryKey && musicPersonIdentityMotion.note === note) return;
+  musicPersonIdentityMotion?.dispose(); musicPersonIdentityMotion = null;
+  const effect = note._echoNoteEffect;
   let frame = 0, last = 0, visible = false, disposed = false;
   const flights = [];
   const owns = () => !disposed && note.isConnected && getRouteFromUrl().name === "person-detail"
@@ -14843,9 +14848,42 @@ function startMusicPersonIdentityMotion() {
     heading?.focus({ preventScroll: true });
     if (document.activeElement === heading) musicPersonFocusOwners.add(owner);
   };
+  const hero = personDetail.querySelector("[data-person-note]");
+  const stages = [["name", 0], ["labels", 120], ["photographs", 260], ["sets", 380], ["shows", 500], ["span", 640]];
+  const restoring = context.navigationCause !== "reload" && (context.snapshot || context.isResume || context.navigationCause === "bfcache");
+  const fresh = hero?.style && typeof note.animate === "function" && typeof IntersectionObserver === "function"
+    && !reducedMotion.matches && !restoring && !musicPersonIdentityRevealVisits.has(entryKey);
+  let identityPhase = fresh ? "waiting" : "done", identityElapsed = 0, identityLast = 0, intersectionSeen = false;
+  const clearIdentity = () => {
+    if (!hero) return;
+    delete hero.dataset.personIdentityReveal;
+    stages.forEach(([name]) => hero.style?.removeProperty("--person-identity-" + name));
+  };
+  const settleIdentity = () => {
+    identityPhase = "done"; identityLast = 0; clearIdentity(); musicPersonIdentityRevealVisits.add(entryKey);
+  };
+  if (fresh) {
+    hero.dataset.personIdentityReveal = "waiting";
+    stages.forEach(([name]) => hero.style.setProperty("--person-identity-" + name, "0"));
+  }
+  const beginIdentity = () => {
+    if (identityPhase !== "waiting" || awaitingSettle || !owns()) return;
+    musicPersonIdentityRevealVisits.add(entryKey);
+    if (intersectionSeen && !visible) { settleIdentity(); return; }
+    identityPhase = "revealing"; identityLast = performance.now(); hero.dataset.personIdentityReveal = "revealing";
+  };
+  const advanceIdentity = now => {
+    if (identityPhase !== "revealing") return;
+    identityElapsed += identityLast ? Math.min(250, Math.max(0, now - identityLast)) : 0; identityLast = now;
+    stages.forEach(([name, offset]) => {
+      const progress = Math.max(0, Math.min(1, (identityElapsed - offset) / 360));
+      hero.style.setProperty("--person-identity-" + name, String(progress * progress * (3 - 2 * progress)));
+    });
+    if (identityElapsed >= 1000) settleIdentity();
+  };
   const selection = musicPersonSelection;
   const matching = selection?.rect && selection.id === note.dataset.signatureId && performance.now() - selection.at < 5000 && !reducedMotion.matches;
-  let pendingFlight = matching;
+  let pendingFlight = matching, awaitingSettle = matching;
   if (pendingFlight) note.style.visibility = "hidden";
   const flight = () => {
     if (!pendingFlight || !owns()) return;
@@ -14856,9 +14894,9 @@ function startMusicPersonIdentityMotion() {
     flights.push(note.animate([{ transform: "translate(" + (source.left + source.width / 2 - target.left - target.width / 2) + "px," +
       (source.top + source.height / 2 - target.top - target.height / 2) + "px) scale(" + source.width / target.width + ")" }, { transform: "none" }],
       { duration: 320, easing: "cubic-bezier(.2,.7,.2,1)", fill: "both" }));
-    personDetail.querySelectorAll("[data-person-note] > :not([data-person-signature]), [data-person-resonance], [data-person-legacy]")
+    personDetail.querySelectorAll("[data-person-resonance], [data-person-legacy]")
       .forEach(node => flights.push(node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, fill: "both" })));
-    flights[0].finished.then(focusOwner, () => {});
+    flights[0].finished.then(() => { if (disposed) return; awaitingSettle = false; beginIdentity(); focusOwner(); }, () => {});
     flights.forEach(animation => animation.finished.then(() => animation.cancel(), () => {}));
   };
   const tick = now => {
@@ -14867,12 +14905,13 @@ function startMusicPersonIdentityMotion() {
     note.setAttribute("data-signature-visible", "");
     const delta = last ? Math.min(250, Math.max(0, now - last)) : 0; last = now;
     advanceMusicPeopleSignatureShimmer(effect, delta);
+    advanceIdentity(now);
     frame = requestAnimationFrame(tick);
   };
   const sync = () => {
-    if (frame) cancelAnimationFrame(frame); frame = 0; last = 0;
-    if (reducedMotion.matches) { pendingFlight = false; note.style.visibility = ""; flights.forEach(animation => animation.cancel()); effect.shimmer.setAttribute("opacity", "0"); }
-    flight();
+    if (frame) cancelAnimationFrame(frame); frame = 0; last = 0; identityLast = 0;
+    if (reducedMotion.matches) { pendingFlight = false; awaitingSettle = false; settleIdentity(); note.style.visibility = ""; flights.forEach(animation => animation.cancel()); effect.shimmer.setAttribute("opacity", "0"); }
+    flight(); beginIdentity();
     flights.forEach(animation => {
       if (["finished", "idle"].includes(animation.playState)) return;
       if (owns()) { if (animation.playState === "paused") animation.play(); }
@@ -14883,14 +14922,16 @@ function startMusicPersonIdentityMotion() {
     else note.removeAttribute("data-signature-visible");
   };
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
-    visible = entries[0]?.isIntersecting === true; sync();
+    visible = entries[0]?.isIntersecting === true; intersectionSeen = true;
+    if (!visible && identityPhase === "revealing" && owns()) settleIdentity();
+    sync();
   }, { root: personDetail, threshold: .1 }) : null;
   observer?.observe(note);
   const ownerObserver = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
   for (let node = note.parentElement; node; node = node.parentElement) ownerObserver?.observe(node, { attributes: true, attributeFilter: ["inert", "aria-hidden", "hidden", "data-v3-booting"] });
   document.addEventListener("visibilitychange", sync); reducedMotion.addEventListener("change", sync);
-  musicPersonIdentityMotion = { dispose() {
-    disposed = true; if (frame) cancelAnimationFrame(frame); observer?.disconnect(); ownerObserver?.disconnect();
+  musicPersonIdentityMotion = { entryKey, note, dispose() {
+    disposed = true; clearIdentity(); if (frame) cancelAnimationFrame(frame); observer?.disconnect(); ownerObserver?.disconnect();
     document.removeEventListener("visibilitychange", sync); reducedMotion.removeEventListener("change", sync);
     flights.forEach(animation => animation.cancel()); note.style.visibility = "";
     note.removeAttribute("data-signature-visible"); effect.shimmer.setAttribute("opacity", "0");

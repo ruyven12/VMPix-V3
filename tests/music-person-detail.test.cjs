@@ -220,27 +220,42 @@ test('Detail request dedupes and its existing timeout owns body decoding as well
   assert.equal(ctx.musicPersonDetailArchiveStates.get('1'), 'ready');
 });
 
-function motionFixture() {
-  let hidden = false, booting = false, failFocus = false, sequence = 0;
-  const frames = new Map(), attributes = new Map([['aria-hidden', 'true']]);
+function motionFixture(options = {}) {
+  let hidden = false, booting = false, failFocus = false, sequence = 0, now = 100;
+  const frames = new Map(), attributes = new Map([['aria-hidden', 'true']]), values = new Map(), animations = [];
   const root = { parentElement: null, hasAttribute: key => key === 'data-v3-booting' && booting };
   const body = { closest: () => null };
-  const document = { body, activeElement: body, documentElement: root, hidden: false, addEventListener() {}, removeEventListener() {} };
+  let visibilityChange, motionChange;
+  const document = { body, activeElement: body, documentElement: root, hidden: false,
+    addEventListener(name, callback) { if (name === 'visibilitychange') visibilityChange = callback; }, removeEventListener() {} };
   const heading = { focus() { if (!failFocus) document.activeElement = heading; }, closest: () => null };
   const parent = { parentElement: root, closest: () => hidden ? parent : null };
+  const hero = { dataset: {}, style: { setProperty: (key, value) => values.set(key, value), removeProperty: key => values.delete(key) } };
   const effect = { shimmer: { setAttribute() {} } };
+  const animate = (target, keyframes, timing) => {
+    let resolve;
+    const animation = { target, keyframes, timing, playState: 'running', finished: new Promise(done => { resolve = done; }),
+      pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; },
+      cancel() { this.playState = 'idle'; }, finish() { this.playState = 'finished'; resolve(); } };
+    animations.push(animation); return animation;
+  };
   const note = { isConnected: true, parentElement: parent, dataset: { signatureId: '1' },
-    _echoNoteEffect: effect, style: {},
+    _echoNoteEffect: effect, style: {}, getBoundingClientRect: () => ({ left: 100, top: 100, width: 128, height: 128 }),
     // The glyph is intentionally decorative; treating this as ownership must fail.
     closest: () => note, setAttribute: key => attributes.set(key, ''),
     removeAttribute: key => attributes.delete(key) };
+  if (options.reveal) note.animate = (keyframes, timing) => animate('signature', keyframes, timing);
+  const sections = ['resonance', 'legacy'].map(target => ({ animate: (keyframes, timing) => animate(target, keyframes, timing) }));
   let intersection, mutation;
   const ctx = vm.createContext({
     musicPersonIdentityMotion: null, musicPersonSelection: null, musicPersonFocusOwners: new WeakSet(),
-    v3RouteContext: {}, document, performance: { now: () => 100 },
+    musicPersonIdentityRevealVisits: new Set(),
+    v3RouteContext: { entry: 'first', ...options.context }, document, performance: { now: () => now },
     getRouteFromUrl: () => ({ name: 'person-detail' }), getComputedStyle: () => ({ visibility: 'visible' }),
-    personDetail: { querySelector: selector => selector === '[data-person-signature]' ? note : heading, querySelectorAll: () => [] },
-    reducedMotion: { matches: false, addEventListener() {}, removeEventListener() {} },
+    personDetail: { dataset: { personIdentity: '1' }, querySelector: selector =>
+      selector === '[data-person-signature]' ? note : selector === '[data-person-note]' ? hero : heading,
+      querySelectorAll: () => sections },
+    reducedMotion: { matches: false, addEventListener(name, callback) { motionChange = callback; }, removeEventListener() {} },
     IntersectionObserver: class { constructor(callback) { intersection = callback; } observe() {} disconnect() {} },
     MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} disconnect() {} },
     requestAnimationFrame: callback => { const id = ++sequence; frames.set(id, callback); return id; },
@@ -248,11 +263,15 @@ function motionFixture() {
     advanceMusicPeopleSignatureShimmer() {},
   });
   load(ctx, 'startMusicPersonIdentityMotion');
-  return { ctx, document, heading, frames, attributes,
+  return { ctx, document, heading, hero, frames, attributes, animations, values,
+    alpha: stage => Number(values.get('--person-identity-' + stage) ?? 1),
     hide(value) { hidden = value; mutation(); }, boot(value) { booting = value; mutation?.(); },
-    fail(value) { failFocus = value; },
+    fail(value) { failFocus = value; }, time(value) { now = value; },
+    reduced(value) { ctx.reducedMotion.matches = value; motionChange(); },
+    background(value) { document.hidden = value; visibilityChange(); },
+    intersect(value) { intersection([{ isIntersecting: value }]); },
     start() { ctx.startMusicPersonIdentityMotion(); intersection([{ isIntersecting: true }]); },
-    frame() { const item = frames.entries().next().value; assert(item); frames.delete(item[0]); item[1](100); } };
+    frame(value = now + 16) { now = value; const item = frames.entries().next().value; assert(item); frames.delete(item[0]); item[1](now); } };
 }
 test('decorative glyph ARIA does not block owned motion/focus; a hidden ancestor pauses it', () => {
   const f = motionFixture(); f.start();
@@ -867,4 +886,73 @@ test('ready Note has no upper Back and metadata enrichment retains the archive h
   assert.equal(f.root.querySelector('.person-detail-archive-data'), archive);
   assert.equal(archive.querySelector('dd').textContent, '40');
   assert.equal(f.root.querySelector('.person-detail-back'), null);
+});
+
+
+test('Identity direct-entry staging waits for owned visibility and reveals the approved ordered opacity envelopes', () => {
+  const f = motionFixture({ reveal: true }); f.boot(true); f.start();
+  assert.equal(f.hero.dataset.personIdentityReveal, 'waiting');
+  assert.equal(f.alpha('name'), 0); assert.equal(f.frames.size, 0);
+  f.boot(false); f.frame(100); f.frame(220);
+  assert(f.alpha('name') > 0); assert.equal(f.alpha('labels'), 0); assert.equal(f.alpha('photographs'), 0);
+  f.frame(360); assert(f.alpha('labels') > 0); assert.equal(f.alpha('photographs'), 0);
+  f.frame(480); assert.equal(f.alpha('name'), 1); assert(f.alpha('photographs') > 0); assert.equal(f.alpha('sets'), 0);
+  f.frame(600); assert(f.alpha('sets') > 0); assert.equal(f.alpha('shows'), 0);
+  f.frame(740); assert(f.alpha('shows') > 0); assert.equal(f.alpha('span'), 0);
+  f.frame(920); assert(Math.abs(f.alpha('span') - .5) < 1e-9);
+  f.frame(1100); assert.equal(f.hero.dataset.personIdentityReveal, undefined);
+  assert.equal(f.alpha('span'), 1); assert.equal(f.animations.length, 0);
+  f.ctx.musicPersonIdentityMotion.dispose();
+});
+test('Identity waits for the unchanged selected Signature flight while Resonance and Legacy retain their 320ms fade', async () => {
+  const f = motionFixture({ reveal: true });
+  f.ctx.musicPersonSelection = { id: '1', rect: { left: 5, top: 10, width: 48, height: 48 }, at: 100 };
+  f.start();
+  assert.deepEqual(f.animations.map(animation => animation.target), ['signature', 'resonance', 'legacy']);
+  assert(f.animations.every(animation => animation.timing.duration === 320));
+  assert.equal(f.animations[0].timing.easing, 'cubic-bezier(.2,.7,.2,1)');
+  f.frame(250); assert.equal(f.alpha('name'), 0);
+  assert.equal(f.document.activeElement, f.document.body);
+  f.time(420); f.animations[0].finish(); await Promise.resolve();
+  assert.equal(f.document.activeElement, f.heading);
+  assert.equal(f.hero.dataset.personIdentityReveal, 'revealing');
+  f.frame(540); assert(f.alpha('name') > 0); assert.equal(f.alpha('labels'), 0);
+  f.ctx.musicPersonIdentityMotion.dispose();
+});
+test('same-entry metadata renders keep the Identity phase; fresh entries and reload reveal while restored entries do not', () => {
+  const f = motionFixture({ reveal: true }); f.start(); f.frame(100); f.frame(300);
+  const owner = f.ctx.musicPersonIdentityMotion, before = [...f.values];
+  f.ctx.startMusicPersonIdentityMotion();
+  assert.equal(f.ctx.musicPersonIdentityMotion, owner); assert.deepEqual([...f.values], before);
+  // Replaced pills/aliases/stat children inherit these unchanged variables from the retained hero.
+  assert.equal(f.hero.dataset.personIdentityReveal, 'revealing');
+  f.ctx.v3RouteContext = { entry: 'second' }; f.start();
+  assert.notEqual(f.ctx.musicPersonIdentityMotion, owner); assert.equal(f.alpha('name'), 0);
+  f.ctx.musicPersonIdentityMotion.dispose(); f.ctx.musicPersonIdentityMotion = null;
+  f.start(); assert.equal(f.hero.dataset.personIdentityReveal, undefined, 'same served entry never replays');
+  f.ctx.v3RouteContext = { entry: 'restored', snapshot: {}, isResume: true }; f.start();
+  assert.equal(f.hero.dataset.personIdentityReveal, undefined);
+  f.ctx.v3RouteContext = { entry: 'reload', navigationCause: 'reload', snapshot: {}, isResume: true, skipEntryAnimation: true }; f.start();
+  assert.equal(f.hero.dataset.personIdentityReveal, 'revealing', 'refresh does not inherit the Shell skip flag');
+  f.ctx.musicPersonIdentityMotion.dispose();
+});
+test('Identity pauses while hidden, settles on Signature scroll-away, and cleans staging on disposal', () => {
+  const f = motionFixture({ reveal: true }); f.start(); f.frame(100); f.frame(280);
+  const before = f.alpha('name'); f.background(true); assert.equal(f.frames.size, 0);
+  f.time(4000); f.background(false); f.frame(4000);
+  assert.equal(f.alpha('name'), before, 'hidden time is not consumed');
+  f.intersect(false); assert.equal(f.frames.size, 0);
+  assert.equal(f.hero.dataset.personIdentityReveal, undefined); assert.equal(f.alpha('span'), 1);
+  f.ctx.v3RouteContext = { entry: 'third' }; f.start();
+  assert.equal(f.hero.dataset.personIdentityReveal, 'revealing');
+  f.ctx.musicPersonIdentityMotion.dispose();
+  assert.equal(f.hero.dataset.personIdentityReveal, undefined); assert.equal(f.values.size, 0); assert.equal(f.frames.size, 0);
+});
+test('reduced motion immediately settles Identity and returning to normal does not replay it', () => {
+  const f = motionFixture({ reveal: true }); f.start(); f.frame(100); f.frame(280);
+  assert(f.alpha('name') < 1);
+  f.reduced(true); assert.equal(f.hero.dataset.personIdentityReveal, undefined);
+  assert.equal(f.values.size, 0); assert.equal(f.frames.size, 0);
+  f.reduced(false); assert.equal(f.hero.dataset.personIdentityReveal, undefined);
+  f.ctx.musicPersonIdentityMotion.dispose();
 });
