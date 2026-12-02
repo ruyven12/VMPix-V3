@@ -245,7 +245,7 @@ function motionFixture(options = {}) {
     closest: () => note, setAttribute: key => attributes.set(key, ''),
     removeAttribute: key => attributes.delete(key) };
   if (options.reveal) note.animate = (keyframes, timing) => animate('signature', keyframes, timing);
-  const sections = ['resonance', 'legacy'].map(target => ({ animate: (keyframes, timing) => animate(target, keyframes, timing) }));
+  const sections = ['resonance', 'legacy'].map(target => ({ target, animate: (keyframes, timing) => animate(target, keyframes, timing) }));
   let intersection, mutation;
   const ctx = vm.createContext({
     musicPersonIdentityMotion: null, musicPersonSelection: null, musicPersonFocusOwners: new WeakSet(),
@@ -254,7 +254,7 @@ function motionFixture(options = {}) {
     getRouteFromUrl: () => ({ name: 'person-detail' }), getComputedStyle: () => ({ visibility: 'visible' }),
     personDetail: { dataset: { personIdentity: '1' }, querySelector: selector =>
       selector === '[data-person-signature]' ? note : selector === '[data-person-note]' ? hero : heading,
-      querySelectorAll: () => sections },
+      querySelectorAll: selector => selector === "[data-person-legacy]" ? sections.filter(section => section.target === "legacy") : sections },
     reducedMotion: { matches: false, addEventListener(name, callback) { motionChange = callback; }, removeEventListener() {} },
     IntersectionObserver: class { constructor(callback) { intersection = callback; } observe() {} disconnect() {} },
     MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} disconnect() {} },
@@ -262,7 +262,7 @@ function motionFixture(options = {}) {
     cancelAnimationFrame: id => frames.delete(id),
     advanceMusicPeopleSignatureShimmer() {},
   });
-  load(ctx, 'startMusicPersonIdentityMotion');
+  load(ctx, 'createMusicPersonResonanceReveal'); load(ctx, 'startMusicPersonIdentityMotion');
   return { ctx, document, heading, hero, frames, attributes, animations, values,
     alpha: stage => Number(values.get('--person-identity-' + stage) ?? 1),
     hide(value) { hidden = value; mutation(); }, boot(value) { booting = value; mutation?.(); },
@@ -904,11 +904,11 @@ test('Identity direct-entry staging waits for owned visibility and reveals the a
   assert.equal(f.alpha('span'), 1); assert.equal(f.animations.length, 0);
   f.ctx.musicPersonIdentityMotion.dispose();
 });
-test('Identity waits for the unchanged selected Signature flight while Resonance and Legacy retain their 320ms fade', async () => {
+test('Identity waits for the unchanged selected Signature flight while Legacy retains its 320ms fade', async () => {
   const f = motionFixture({ reveal: true });
   f.ctx.musicPersonSelection = { id: '1', rect: { left: 5, top: 10, width: 48, height: 48 }, at: 100 };
   f.start();
-  assert.deepEqual(f.animations.map(animation => animation.target), ['signature', 'resonance', 'legacy']);
+  assert.deepEqual(f.animations.map(animation => animation.target), ['signature', 'legacy']);
   assert(f.animations.every(animation => animation.timing.duration === 320));
   assert.equal(f.animations[0].timing.easing, 'cubic-bezier(.2,.7,.2,1)');
   f.frame(250); assert.equal(f.alpha('name'), 0);
@@ -955,4 +955,234 @@ test('reduced motion immediately settles Identity and returning to normal does n
   assert.equal(f.values.size, 0); assert.equal(f.frames.size, 0);
   f.reduced(false); assert.equal(f.hero.dataset.personIdentityReveal, undefined);
   f.ctx.musicPersonIdentityMotion.dispose();
+});
+
+
+function resonanceMotionFixture(options = {}) {
+  const f = legacyFixture();
+  let now = 100, ready = false, owned = true, intersection, resize, wakeCount = 0;
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const decorate = (node, box = rect(0, 0, 10, 10)) => {
+    const values = new Map();
+    node.style = { setProperty: (key, value) => values.set(key, value), getPropertyValue: key => values.get(key) || '',
+      removeProperty: key => values.delete(key) };
+    node.values = values; node.getBoundingClientRect = () => box;
+    node.removeEventListener = (name, callback) => { if (node.events[name] === callback) delete node.events[name]; };
+    node.prepend = (...items) => [...items].reverse().forEach(item => node.insertBefore(item, node.children[0]));
+    node.classList.add = name => node.classList.toggle(name, true);
+    node.classList.remove = name => node.classList.toggle(name, false);
+    return node;
+  };
+  const create = f.ctx.document.createElement;
+  f.ctx.document.createElement = tag => decorate(create(tag));
+  const section = decorate(f.node('section'), rect(0, 400, 400, 400)); section.dataset.personResonance = ''; section.hidden = !!options.hidden;
+  const heading = decorate(f.node('h4'), rect(0, 400, 400, 24)); section.append(heading); f.root.append(section);
+  const note = decorate(f.node('span'), rect(100, 100, 128, 128));
+  note.style.setProperty('--melody-signature-color', 'hsl(275 62% 76%)');
+  const band = (key, index = 0) => {
+    const card = decorate(f.node('article')); card.className = 'person-detail-band-card'; card.dataset.personBandKey = key; card.dataset.personBandName = key.replace(/^[^:]+:/, '');
+    const logo = decorate(f.node('span'), rect(100 + index * (options.bandStep ?? 120), 450, 64, 64)); logo.className = 'person-detail-band-thumb';
+    const name = f.node('span'); name.className = 'person-detail-band-name-pill'; name.textContent = key;
+    card.append(logo, name); return card;
+  };
+  const cards = Array.from({ length: options.bands ?? 1 }, (_, index) => band(options.keys?.[index] || 'id:' + index, index)); section.append(...cards);
+  Object.assign(f.ctx, { personDetail: f.root, musicPersonResonanceRevealVisits: new Set(), performance: { now: () => now },
+    reducedMotion: { matches: false }, getComputedStyle: () => ({ color: 'hsl(275 62% 76%)' }),
+    IntersectionObserver: class { constructor(callback) { intersection = callback; } observe() {} disconnect() {} },
+    ResizeObserver: class { constructor(callback) { resize = callback; } observe() {} disconnect() {} }
+  });
+  load(f.ctx, 'createMusicPersonResonanceReveal');
+  const controller = f.ctx.createMusicPersonResonanceReveal(note, 'entry|1', {
+    immediate: !!options.immediate, owns: () => owned, ready: () => ready, wake: () => { wakeCount++; }
+  });
+  return { ...f, section, heading, note, cards, controller, band, decorate, rect,
+    ready(value = true) { ready = value; controller.sync(); },
+    owned(value) { owned = value; controller.sync(); },
+    intersect(value) { intersection([{ isIntersecting: value }]); },
+    advance(value) { now = value; controller.advance(now); },
+    resize() { resize(); }, wakeCount: () => wakeCount,
+    alpha(node, key) { return Number(node.values.get(key) ?? 1); }
+  };
+}
+test('Resonance waits for Identity completion and viewport ownership, then pulse, heading, logos and text reveal in order', () => {
+  const f = resonanceMotionFixture(); f.intersect(true);
+  assert.equal(f.section.dataset.personResonanceReveal, 'waiting'); assert.equal(f.controller.active(), false);
+  assert.equal(f.section.querySelector('.person-resonance-pulse'), null);
+  f.ready(); const pulse = f.section.querySelector('.person-resonance-pulse');
+  assert(pulse); assert.equal(pulse.getAttribute('aria-hidden'), 'true');
+  assert.equal(pulse.style.color, 'hsl(275 62% 76%)');
+  f.advance(100); f.advance(300);
+  assert.equal(f.alpha(f.section, '--person-resonance-heading'), 0);
+  assert.equal(f.alpha(f.cards[0], '--person-band-logo'), 0);
+  assert(Math.abs(Number(pulse.style.opacity) - .65) < 1e-9);
+  assert(Math.abs(Number.parseFloat(pulse.values.get('--person-pulse-y')) + 45) < 1e-9, 'pulse follows measured source and logo coordinates');
+  f.advance(450); assert(f.alpha(f.section, '--person-resonance-heading') > 0); assert.equal(f.alpha(f.cards[0], '--person-band-logo'), 0);
+  f.advance(500); assert(f.section.querySelector('.person-resonance-pulse'));
+  f.advance(580); assert.equal(f.section.querySelector('.person-resonance-pulse'), null);
+  f.advance(650); assert(Math.abs(f.alpha(f.cards[0], '--person-band-logo') - .5) < 1e-9); assert.equal(f.alpha(f.cards[0], '--person-band-text'), 0);
+  f.advance(800); assert.equal(f.alpha(f.cards[0], '--person-band-text'), 0);
+  f.advance(950); assert(Math.abs(f.alpha(f.cards[0], '--person-band-text') - .5) < 1e-9);
+  f.advance(1100); assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  f.controller.dispose();
+});
+test('Resonance waits offscreen, pauses on ownership loss, and settles once scrolled away after starting', () => {
+  const f = resonanceMotionFixture(); f.ready(); f.advance(2000);
+  assert.equal(f.section.dataset.personResonanceReveal, 'waiting');
+  f.intersect(true); f.advance(2000); f.advance(2200); f.advance(2300);
+  const before = f.alpha(f.section, '--person-resonance-heading'); assert(before > 0);
+  f.owned(false); f.advance(5000); assert.equal(f.alpha(f.section, '--person-resonance-heading'), before);
+  f.owned(true); f.advance(5000); assert.equal(f.alpha(f.section, '--person-resonance-heading'), before);
+  f.intersect(false); assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  assert.equal(f.alpha(f.cards[0], '--person-band-text'), 1);
+  f.intersect(true); f.advance(7000);
+  assert.equal(f.section.dataset.personResonanceReveal, undefined); assert.equal(f.section.querySelector('.person-resonance-pulse'), null);
+  f.controller.dispose();
+});
+test('Resonance affiliations stagger independently and no-band sections skip the entire sequence', () => {
+  const f = resonanceMotionFixture({ bands: 2, bandStep: 240 }); f.ready(); f.intersect(true);
+  f.advance(100); f.advance(350);
+  const pulse = f.section.querySelector('.person-resonance-pulse');
+  [500, 610].forEach((time, index) => {
+    f.advance(time);
+    const target = f.cards[index].querySelector('.person-detail-band-thumb').getBoundingClientRect();
+    const x = Number.parseFloat(pulse.values.get('--person-pulse-x'));
+    const y = Number.parseFloat(pulse.values.get('--person-pulse-y')) + 400;
+    assert.equal(x, target.left + target.width / 2, 'pulse reaches each actual separated logo center at its existing onset');
+    assert.equal(y, target.top + target.height / 2);
+    assert(Number(pulse.style.opacity) > 0);
+    assert(x + 64 > target.left && x - 64 < target.right, 'unchanged128px stroke intersects the actual wrapper');
+  });
+  f.advance(650);
+  assert(f.alpha(f.cards[0], '--person-band-logo') > f.alpha(f.cards[1], '--person-band-logo'));
+  assert.equal(f.alpha(f.cards[0], '--person-band-text'), 0);
+  f.advance(850); f.advance(1050);
+  assert(f.alpha(f.cards[0], '--person-band-text') > f.alpha(f.cards[1], '--person-band-text'));
+  f.advance(1250); assert.equal(f.section.dataset.personResonanceReveal, undefined); f.controller.dispose();
+  const empty = resonanceMotionFixture({ bands: 0, hidden: true }); empty.ready(); empty.intersect(true);
+  assert.equal(empty.controller.active(), false); assert.equal(empty.section.dataset.personResonanceReveal, undefined);
+  assert.equal(empty.section.querySelector('.person-resonance-pulse'), null); empty.controller.dispose();
+});
+test('late Resonance child replacement preserves keyed phase and completed updates remain immediately visible', () => {
+  const f = resonanceMotionFixture({ bands: 2 }); f.ready(); f.intersect(true); f.advance(100); f.advance(350);
+  assert(f.section.querySelector('.person-resonance-pulse'));
+  const replacement = [f.band('id:0'), f.band('id:1', 1)];
+  const before = f.alpha(f.section, '--person-resonance-heading');
+  f.section.replaceChildren(f.heading, ...replacement); f.controller.refresh();
+  assert.equal(f.section.querySelector('.person-resonance-pulse'), null, 'obsolete measured pulse is discarded');
+  assert.equal(f.alpha(f.section, '--person-resonance-heading'), before);
+  for (const time of [600, 850, 1100, 1250]) f.advance(time);
+  assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  const completed = f.band('id:0'); f.section.replaceChildren(f.heading, completed); f.controller.refresh();
+  assert.equal(completed.values.size, 0); assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  f.controller.dispose();
+});
+test('Resonance keyboard focus, reduced/restored ownership and disposal expose content and remove temporary effects', () => {
+  const f = resonanceMotionFixture(); f.ready(); f.intersect(true); f.advance(100); f.advance(300);
+  f.section.events.focusin(); assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  assert.equal(f.section.querySelector('.person-resonance-pulse'), null); f.controller.dispose();
+  const reduced = resonanceMotionFixture(); reduced.ready(); reduced.intersect(true);
+  reduced.ctx.reducedMotion.matches = true; reduced.controller.sync();
+  assert.equal(reduced.section.dataset.personResonanceReveal, undefined); reduced.controller.dispose();
+  const restored = resonanceMotionFixture({ immediate: true }); restored.ready(); restored.intersect(true);
+  assert.equal(restored.section.dataset.personResonanceReveal, undefined); restored.controller.dispose();
+  const disposed = resonanceMotionFixture(); disposed.ready(); disposed.intersect(true); disposed.controller.dispose();
+  disposed.intersect(true); assert.equal(disposed.section.dataset.personResonanceReveal, undefined);
+  assert.equal(disposed.section.querySelector('.person-resonance-pulse'), null); assert.equal(disposed.wakeCount(), 1);
+});
+test('late logo load keeps the original lazy/onload handlers and never delays Resonance text', () => {
+  const f = resonanceMotionFixture();
+  Object.assign(f.ctx, { uniqueMusicPeopleValues: values => [...new Set(values)] });
+  load(f.ctx, 'createMusicPersonAssociatedBand');
+  const card = f.ctx.createMusicPersonAssociatedBand({ name: 'Band', initials: 'B', instruments: ['Guitar'], logoUrl: 'https://fixture.invalid/logo.png' });
+  card.style = f.cards[0].style; card.values = f.cards[0].values; card.dataset.personBandKey = 'id:0';
+  const logo = card.querySelector('.person-detail-band-thumb'); logo.getBoundingClientRect = f.cards[0].querySelector('.person-detail-band-thumb').getBoundingClientRect;
+  const image = logo.querySelector('img'), onload = image.onload, onerror = image.onerror;
+  let arrival = null;
+  image.animate = (frames, timing) => { arrival = { frames, timing, playState: 'running', finished: new Promise(() => {}), cancel() { this.playState = 'idle'; } }; return arrival; };
+  f.section.replaceChildren(f.heading, card); f.controller.refresh(); f.ready(); f.intersect(true);
+  for (const time of [100, 350, 600, 850, 1100]) f.advance(time);
+  assert.equal(f.section.dataset.personResonanceReveal, undefined); assert.equal(image.hidden, true);
+  assert.equal(image.loading, 'lazy'); assert.equal(image.decoding, 'async');
+  assert.equal(image.onload, onload); assert.equal(image.onerror, onerror);
+  image.onload(); image.events.load(); assert.equal(image.hidden, false); assert(logo.classList.contains('has-logo'));
+  assert.equal(arrival.timing.duration, 240); assert.equal(arrival.frames[0].opacity, 0); assert.equal(arrival.frames[1].opacity, 1);
+  assert.equal(f.section.dataset.personResonanceReveal, undefined); f.controller.dispose();
+});
+test('the existing owner advances visible Resonance while an offscreen Signature remains paused', () => {
+  let active = true, calls = 0, shimmer = 0;
+  const f = motionFixture({ reveal: true });
+  f.ctx.createMusicPersonResonanceReveal = () => ({ active: () => active, advance() { calls++; }, sync() {}, refresh() {}, dispose() {} });
+  f.ctx.advanceMusicPeopleSignatureShimmer = () => { shimmer++; };
+  f.start(); f.intersect(false); const before = shimmer; f.frame(200);
+  assert.equal(shimmer, before); assert.equal(calls, 1); assert.equal(f.attributes.has('data-signature-visible'), false);
+  active = false; f.frame(300); assert.equal(f.frames.size, 0); f.ctx.musicPersonIdentityMotion.dispose();
+});
+
+
+test('canonical Band enrichment preserves the uniquely authored affiliation phase and order', () => {
+  const f = resonanceMotionFixture({ bands: 2, keys: ['name:Band', 'id:second'] });
+  f.ready(); f.intersect(true); f.advance(100); f.advance(350); f.advance(600); f.advance(650);
+  const before = f.alpha(f.cards[0], '--person-band-logo');
+  const canonical = f.band('id:canonical'); canonical.dataset.personBandName = 'Band';
+  f.section.replaceChildren(f.heading, canonical, f.cards[1]); f.controller.refresh();
+  assert.equal(f.alpha(canonical, '--person-band-logo'), before);
+  assert(f.alpha(canonical, '--person-band-logo') > f.alpha(f.cards[1], '--person-band-logo'));
+  f.advance(850); assert(f.alpha(canonical, '--person-band-text') > f.alpha(f.cards[1], '--person-band-text'));
+  f.controller.dispose();
+});
+test('selected-flight completion wakes visible Resonance after an early Signature scroll-away', async () => {
+  let running = false, advances = 0;
+  const f = motionFixture({ reveal: true });
+  f.ctx.createMusicPersonResonanceReveal = (_note, _key, owner) => ({
+    active: () => running, advance() { advances++; }, sync() { if (owner.ready()) running = true; }, refresh() {}, dispose() {}
+  });
+  f.ctx.musicPersonSelection = { id: '1', rect: { left: 5, top: 10, width: 48, height: 48 }, at: 100 };
+  f.start(); f.intersect(false); assert.equal(f.frames.size, 0);
+  f.time(420); f.animations[0].finish(); await Promise.resolve();
+  assert.equal(f.hero.dataset.personIdentityReveal, undefined);
+  assert.equal(f.frames.size, 1, 'completion schedules one bounded owner frame');
+  f.frame(440); assert.equal(advances, 1);
+  f.ctx.musicPersonIdentityMotion.dispose();
+});
+
+
+test('served logo assets survive canonical enrichment and same-URL replacement without replaying late arrivals', async () => {
+  const f = resonanceMotionFixture({ keys: ['id:canonical'] }), arrivals = [];
+  const replaceAsset = (url, key = 'id:canonical') => {
+    const card = f.band(key); card.dataset.personBandName = 'Band';
+    const image = f.decorate(f.node('img')); image.className = 'person-detail-band-logo'; image.src = url;
+    image.animate = (frames, timing) => {
+      let resolve;
+      const animation = { frames, timing, playState: 'running', finished: new Promise(done => { resolve = done; }),
+        cancel() { this.playState = 'idle'; }, finish() { this.playState = 'finished'; resolve(); } };
+      arrivals.push(animation); return animation;
+    };
+    card.querySelector('.person-detail-band-thumb').append(image);
+    f.section.replaceChildren(f.heading, card); f.controller.refresh(); image.events.load();
+    return image;
+  };
+  const first = 'https://fixture.invalid/first.png';
+  replaceAsset(first, 'id:canonical');
+  replaceAsset(first, 'name:Band');
+  assert.equal(f.section.dataset.personResonanceReveal, 'waiting', 'canonical-to-name fallback occurs before the main reveal');
+  f.ready(); f.intersect(true);
+  for (const time of [100, 350, 600, 850, 1100]) f.advance(time);
+  assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  replaceAsset(first, 'name:Band');
+  assert.equal(arrivals.length, 0, 'same-name replacement stays fully revealed');
+  replaceAsset(first);
+  assert.equal(arrivals.length, 0, 'ID-to-name-to-ID round trip retains the completed logo asset and phase');
+  const second = 'https://fixture.invalid/second.png'; replaceAsset(second);
+  assert.equal(arrivals.length, 1); assert.equal(arrivals[0].timing.duration, 240);
+  replaceAsset(second);
+  assert.equal(arrivals[0].playState, 'idle');
+  assert.equal(arrivals.length, 1, 'replacing an in-progress same-asset arrival deliberately settles it');
+  const third = 'https://fixture.invalid/third.png'; replaceAsset(third);
+  assert.equal(arrivals.length, 2, 'a genuinely new late source still arrives');
+  arrivals[1].finish(); await Promise.resolve();
+  replaceAsset(third);
+  assert.equal(arrivals.length, 2, 'completed late arrival never replays on same-source replacement');
+  assert.equal(f.section.dataset.personResonanceReveal, undefined);
+  assert.equal(f.section.querySelector('.person-resonance-pulse'), null);
+  f.controller.dispose();
 });

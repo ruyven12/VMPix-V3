@@ -35756,6 +35756,15 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
 .person-detail-screen [data-person-identity-reveal] [data-person-stat="sets"] { opacity: var(--person-identity-sets, 1); }
 .person-detail-screen [data-person-identity-reveal] [data-person-stat="shows"] { opacity: var(--person-identity-shows, 1); }
 .person-detail-screen [data-person-identity-reveal] [data-person-stat="span"] { opacity: var(--person-identity-span, 1); }
+.person-detail-screen [data-person-resonance-reveal] > h4 { opacity: var(--person-resonance-heading, 0); }
+.person-detail-screen [data-person-resonance-reveal] .person-detail-band-card { opacity: var(--person-band-logo, 0); }
+.person-detail-screen [data-person-resonance-reveal] .person-detail-band-card > :not(.person-detail-band-thumb) { opacity: var(--person-band-text, 0); }
+.person-detail-screen [data-person-resonance-reveal] .person-band-status { opacity: var(--person-resonance-status, 0); }
+.person-detail-screen .person-resonance-pulse {
+  position: absolute; inset: 0 auto auto 0; width: clamp(4rem, 18vw, 8rem); height: 1px; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, transparent, currentColor, transparent); opacity: 0;
+  transform: translate3d(calc(var(--person-pulse-x, 0px) - 50%), var(--person-pulse-y, 0px), 0);
+}
 .person-detail-screen .person-detail-copy { justify-items: center; width: 100%; gap: .7rem; }
 .person-detail-screen .person-detail-name { font-size: clamp(1.8rem, 6vw, 3.6rem); line-height: 1.12; color: #f3e9f5; }
 .person-detail-screen .person-detail-pill-list { justify-content: center; }

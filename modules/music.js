@@ -355,6 +355,7 @@ let musicPersonIdentityMotion = null;
 let musicPersonSelection = null;
 const musicPersonFocusOwners = new WeakSet();
 const musicPersonIdentityRevealVisits = new Set();
+const musicPersonResonanceRevealVisits = new Set();
 const musicPersonDetailArchiveRows = new Map();
 const musicPersonTaggedShowHydrationCache = new Map();
 const musicPersonTaggedShowHydrationRequests = new Map();
@@ -14409,6 +14410,8 @@ function renderMusicPersonConnections(data) {
   const list = document.createElement("div"); list.className = "person-connection-list";
   bands.forEach(band => {
     const card = createMusicPersonAssociatedBand(band);
+    card.dataset.personBandKey = band.bandId ? "id:" + band.bandId : "name:" + band.name;
+    card.dataset.personBandName = band.name;
     if (band.bandId) card.append(createMusicPersonConnectionLink("Band Detail", getBandRouteUrl(band.bandId), band.bandId + "|" + band.name));
     list.append(card);
   });
@@ -14827,14 +14830,196 @@ function advanceMusicPeopleSignatureShimmer(effect, elapsed, budget = Infinity) 
   return true;
 }
 
+function createMusicPersonResonanceReveal(note, entryKey, owner) {
+  const section = personDetail.querySelector("[data-person-resonance]");
+  if (!section?.style) return null;
+  const immediate = owner.immediate || typeof IntersectionObserver !== "function" || musicPersonResonanceRevealVisits.has(entryKey);
+  let phase = immediate || section.hidden ? "done" : "waiting", visible = false, elapsed = 0, last = 0, pulse = null, path = null, pulseDone = false, disposed = false;
+  const affiliations = new Map(), authoredNames = new Map(), images = new Map();
+  let nextAffiliationOrder = 0;
+  const cards = () => [...section.querySelectorAll(".person-detail-band-card")];
+  const fade = (time, start, duration) => { const value = Math.max(0, Math.min(1, (time - start) / duration)); return value * value * (3 - 2 * value); };
+  const removePulse = () => { pulse?.remove(); pulse = null; };
+  const clear = () => {
+    removePulse(); delete section.dataset.personResonanceReveal;
+    section.style.removeProperty("--person-resonance-heading"); section.style.removeProperty("--person-resonance-status");
+    cards().forEach(card => { card.style.removeProperty("--person-band-logo"); card.style.removeProperty("--person-band-text"); });
+  };
+  const rememberAssets = () => images.forEach(record => {
+    if (record.loadedAsset && record.state && (phase === "done" || elapsed >= record.state.logo + 300)
+      && (!record.animation || ["idle", "finished"].includes(record.animation.playState))) record.state.servedAssets.add(record.loadedAsset);
+  });
+  const finish = () => { phase = "done"; last = 0; rememberAssets(); clear(); musicPersonResonanceRevealVisits.add(entryKey); };
+  const bind = () => {
+    const current = cards();
+    return current.map((card, index) => {
+      const key = card.dataset.personBandKey || String(index), name = card.dataset.personBandName;
+      const uniqueName = name && current.filter(item => item.dataset.personBandName === name).length === 1;
+      let named = null, state = affiliations.get(key);
+      if (uniqueName) {
+        if (!authoredNames.has(name)) authoredNames.set(name, { ids: new Set(), state: null, ambiguous: false });
+        named = authoredNames.get(name);
+        if (key.startsWith("id:")) named.ids.add(key);
+        if (named.ids.size > 1 && !named.ambiguous) {
+          named.ambiguous = true; named.state = null; affiliations.delete("name:" + name);
+          if (key === "name:" + name) state = null;
+        }
+      }
+      const prior = named && !named.ambiguous ? named.state : null;
+      if (prior) {
+        if (state && state !== prior) {
+          state.servedAssets.forEach(asset => prior.servedAssets.add(asset)); state.servedAssets = prior.servedAssets;
+        }
+        state = prior;
+      }
+      if (!state) {
+        const order = nextAffiliationOrder++;
+        state = { order, logo: 400 + order * 110, servedAssets: new Set() };
+      }
+      affiliations.set(key, state);
+      if (named && !named.ambiguous) {
+        named.state = state;
+        const fallback = affiliations.get("name:" + name);
+        if (fallback && fallback !== state) {
+          fallback.servedAssets.forEach(asset => state.servedAssets.add(asset)); fallback.servedAssets = state.servedAssets;
+          affiliations.set("name:" + name, state);
+        }
+      }
+      return { card, state };
+    });
+  };
+  const watchImages = () => {
+    bind();
+    const current = new Set(section.querySelectorAll(".person-detail-band-logo"));
+    images.forEach((record, image) => {
+      if (!current.has(image)) {
+        if (record.animation && record.loadedAsset) record.state?.servedAssets.add(record.loadedAsset);
+        image.removeEventListener("load", record.listener); record.animation?.cancel(); images.delete(image);
+      }
+    });
+    current.forEach(image => {
+      if (images.has(image)) return;
+      const record = { animation: null, listener: null, state: null, loadedAsset: "" };
+      record.listener = () => {
+        if (disposed || image.hidden) return;
+        const state = affiliations.get(image.closest(".person-detail-band-card")?.dataset.personBandKey);
+        const asset = image.currentSrc || image.src || ""; record.state = state; record.loadedAsset = asset;
+        if (asset && state?.servedAssets.has(asset)) return;
+        if (immediate || reducedMotion.matches || !visible || !owner.owns() || !image.isConnected
+          || typeof image.animate !== "function" || (phase !== "done" && (!state || elapsed < state.logo + 300))) { rememberAssets(); return; }
+        record.animation?.cancel();
+        const animation = image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, fill: "both" }); record.animation = animation;
+        animation.finished.then(() => {
+          if (record.animation === animation) { if (asset) state?.servedAssets.add(asset); animation.cancel(); record.animation = null; }
+        }, () => {});
+      };
+      image.addEventListener("load", record.listener); images.set(image, record);
+      if (image.complete && image.naturalWidth > 0 && !image.hidden) record.listener();
+    });
+  };
+  const paint = () => {
+    if (phase === "done") return;
+    section.style.setProperty("--person-resonance-heading", String(fade(elapsed, path?.headingAt ?? 0, 240)));
+    let end = 0;
+    bind().forEach(({ card, state }) => {
+      card.style.setProperty("--person-band-logo", String(fade(elapsed, state.logo, 300)));
+      card.style.setProperty("--person-band-text", String(fade(elapsed, state.logo + 300, 300)));
+      end = Math.max(end, state.logo + 600);
+    });
+    section.style.setProperty("--person-resonance-status", String(fade(elapsed, Math.max(0, end - 300), 300)));
+    if (pulse && path) {
+      const points = path.waypoints, end = points[points.length - 1].at;
+      const index = points.findIndex(point => point.at >= elapsed);
+      const to = points[index < 0 ? points.length - 1 : index], from = points[Math.max(0, (index < 0 ? points.length - 1 : index) - 1)];
+      const progress = Math.max(0, Math.min(1, (elapsed - from.at) / Math.max(1, to.at - from.at)));
+      pulse.style.setProperty("--person-pulse-x", (from.x + (to.x - from.x) * progress) + "px");
+      pulse.style.setProperty("--person-pulse-y", (from.y + (to.y - from.y) * progress) + "px");
+      pulse.style.opacity = String(.65 * Math.min(1, elapsed / 80) * Math.max(0, Math.min(1, (end + 80 - elapsed) / 80)));
+      if (elapsed >= end + 80) { removePulse(); pulseDone = true; }
+    }
+    rememberAssets();
+    if (phase === "revealing" && elapsed >= end && elapsed >= (path?.headingAt ?? 0) + 240) finish();
+  };
+  const begin = () => {
+    if (phase !== "waiting" || !owner.ready() || !owner.owns() || !visible) return;
+    if (section.hidden || !cards().length) { finish(); return; }
+    const box = section.getBoundingClientRect(), source = note.getBoundingClientRect();
+    const heading = section.querySelector("h4")?.getBoundingClientRect();
+    const targets = bind().map(item => ({ ...item, box: item.card.querySelector(".person-detail-band-thumb")?.getBoundingClientRect() }));
+    if (!heading || targets.some(item => !item.box?.width || !item.box.height)) { finish(); return; }
+    const fromY = source.bottom - box.top, toY = Math.max(...targets.map(item => item.box.top + item.box.height / 2 - box.top));
+    if (!(toY > fromY)) { finish(); return; }
+    const at = y => Math.max(0, Math.min(1, (y - fromY) / (toY - fromY))) * 400;
+    path = { fromX: source.left + source.width / 2 - box.left, fromY, headingAt: at(heading.top + heading.height / 2 - box.top) };
+    targets.forEach(({ state, box: target }) => { state.logo = at(target.top + target.height / 2 - box.top) + state.order * 110; });
+    path.waypoints = [{ at: 0, x: path.fromX, y: path.fromY },
+      { at: path.headingAt, x: heading.left + heading.width / 2 - box.left, y: heading.top + heading.height / 2 - box.top },
+      ...targets.map(({ state, box: target }) => ({ at: state.logo, x: target.left + target.width / 2 - box.left, y: target.top + target.height / 2 - box.top }))]
+      .sort((first, second) => first.at - second.at);
+    phase = "revealing"; last = performance.now(); section.dataset.personResonanceReveal = "revealing";
+    musicPersonResonanceRevealVisits.add(entryKey);
+    pulse = document.createElement("span"); pulse.className = "person-resonance-pulse"; pulse.setAttribute("aria-hidden", "true");
+    pulse.style.color = note.style.getPropertyValue("--melody-signature-color") || getComputedStyle(note).color;
+    section.append(pulse); paint();
+  };
+  const refresh = () => {
+    if (phase === "done") { clear(); watchImages(); return; }
+    if (section.hidden || !cards().length) { finish(); watchImages(); return; }
+    // Replaced children keep the clock; a measured pulse must not drift to a new layout.
+    if (phase === "revealing" && !pulseDone) { removePulse(); pulseDone = true; }
+    bind(); watchImages(); paint(); begin();
+  };
+  const sync = () => {
+    if (disposed) return;
+    last = 0; if (reducedMotion.matches) finish(); else { begin(); paint(); }
+    images.forEach(record => {
+      const animation = record.animation;
+      if (!animation || ["finished", "idle"].includes(animation.playState)) return;
+      if (reducedMotion.matches || !visible) animation.cancel();
+      else if (!owner.owns()) animation.pause();
+      else if (animation.playState === "paused") animation.play();
+    });
+  };
+  const active = () => phase === "revealing" && visible && owner.owns() && !reducedMotion.matches;
+  const advance = now => {
+    begin();
+    if (!active()) { last = 0; return; }
+    elapsed += last ? Math.min(250, Math.max(0, now - last)) : 0; last = now; paint();
+  };
+  if (phase !== "done") {
+    section.dataset.personResonanceReveal = "waiting";
+    section.style.setProperty("--person-resonance-heading", "0");
+    bind().forEach(({ card }) => { card.style.setProperty("--person-band-logo", "0"); card.style.setProperty("--person-band-text", "0"); });
+    section.style.setProperty("--person-resonance-status", "0");
+  }
+  watchImages();
+  const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    if (disposed) return;
+    visible = entries[0]?.isIntersecting === true;
+    if (!visible && phase === "revealing" && owner.owns()) finish();
+    sync(); owner.wake();
+  }, { root: personDetail, threshold: .01 }) : null;
+  observer?.observe(section);
+  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    if (phase === "revealing" && !pulseDone) { removePulse(); pulseDone = true; }
+  }) : null;
+  resize?.observe(section);
+  const focus = () => { if (phase !== "done" && owner.owns()) finish(); };
+  section.addEventListener("focusin", focus);
+  return { active, advance, refresh, sync, dispose() {
+    disposed = true; phase = "done"; observer?.disconnect(); resize?.disconnect(); section.removeEventListener("focusin", focus);
+    images.forEach((record, image) => { image.removeEventListener("load", record.listener); record.animation?.cancel(); }); images.clear(); clear();
+  } };
+}
+
 function startMusicPersonIdentityMotion() {
   const note = personDetail?.querySelector("[data-person-signature]");
   if (!note) return;
   const context = v3RouteContext, entryKey = JSON.stringify([context.entry || "", note.dataset.signatureId || personDetail.dataset.personIdentity]);
-  if (musicPersonIdentityMotion?.entryKey === entryKey && musicPersonIdentityMotion.note === note) return;
+  if (musicPersonIdentityMotion?.entryKey === entryKey && musicPersonIdentityMotion.note === note) { musicPersonIdentityMotion.refresh(); return; }
   musicPersonIdentityMotion?.dispose(); musicPersonIdentityMotion = null;
   const effect = note._echoNoteEffect;
-  let frame = 0, last = 0, visible = false, disposed = false;
+  let frame = 0, last = 0, visible = false, disposed = false, resonance = null;
   const flights = [];
   const owns = () => !disposed && note.isConnected && getRouteFromUrl().name === "person-detail"
     && !document.hidden && !document.documentElement.hasAttribute("data-v3-booting")
@@ -14894,33 +15079,42 @@ function startMusicPersonIdentityMotion() {
     flights.push(note.animate([{ transform: "translate(" + (source.left + source.width / 2 - target.left - target.width / 2) + "px," +
       (source.top + source.height / 2 - target.top - target.height / 2) + "px) scale(" + source.width / target.width + ")" }, { transform: "none" }],
       { duration: 320, easing: "cubic-bezier(.2,.7,.2,1)", fill: "both" }));
-    personDetail.querySelectorAll("[data-person-resonance], [data-person-legacy]")
+    personDetail.querySelectorAll("[data-person-legacy]")
       .forEach(node => flights.push(node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, fill: "both" })));
-    flights[0].finished.then(() => { if (disposed) return; awaitingSettle = false; beginIdentity(); focusOwner(); }, () => {});
+    flights[0].finished.then(() => {
+      if (disposed) return;
+      awaitingSettle = false; beginIdentity(); focusOwner(); resonance?.sync();
+      if (!frame && owns() && (visible || resonance?.active()) && !reducedMotion.matches) frame = requestAnimationFrame(tick);
+    }, () => {});
     flights.forEach(animation => animation.finished.then(() => animation.cancel(), () => {}));
   };
   const tick = now => {
     frame = 0;
-    if (!owns() || !visible || reducedMotion.matches) { last = 0; note.removeAttribute("data-signature-visible"); return; }
-    note.setAttribute("data-signature-visible", "");
-    const delta = last ? Math.min(250, Math.max(0, now - last)) : 0; last = now;
-    advanceMusicPeopleSignatureShimmer(effect, delta);
-    advanceIdentity(now);
-    frame = requestAnimationFrame(tick);
+    if (!owns() || (!visible && !resonance?.active()) || reducedMotion.matches) { last = 0; note.removeAttribute("data-signature-visible"); return; }
+    if (visible) {
+      note.setAttribute("data-signature-visible", "");
+      const delta = last ? Math.min(250, Math.max(0, now - last)) : 0; last = now;
+      advanceMusicPeopleSignatureShimmer(effect, delta);
+      advanceIdentity(now);
+    } else { last = 0; note.removeAttribute("data-signature-visible"); }
+    resonance?.advance(now);
+    if (visible || resonance?.active()) frame = requestAnimationFrame(tick);
   };
   const sync = () => {
     if (frame) cancelAnimationFrame(frame); frame = 0; last = 0; identityLast = 0;
     if (reducedMotion.matches) { pendingFlight = false; awaitingSettle = false; settleIdentity(); note.style.visibility = ""; flights.forEach(animation => animation.cancel()); effect.shimmer.setAttribute("opacity", "0"); }
-    flight(); beginIdentity();
+    flight(); beginIdentity(); resonance?.sync();
     flights.forEach(animation => {
       if (["finished", "idle"].includes(animation.playState)) return;
       if (owns()) { if (animation.playState === "paused") animation.play(); }
       else animation.pause();
     });
     if (!pendingFlight && flights.every(animation => ["finished", "idle"].includes(animation.playState))) focusOwner();
-    if (owns() && visible && !reducedMotion.matches) frame = requestAnimationFrame(tick);
+    if (owns() && (visible || resonance?.active()) && !reducedMotion.matches) frame = requestAnimationFrame(tick);
     else note.removeAttribute("data-signature-visible");
   };
+  resonance = createMusicPersonResonanceReveal(note, entryKey, { owns, ready: () => identityPhase === "done", wake: sync,
+    immediate: reducedMotion.matches || restoring || typeof note.animate !== "function" });
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
     visible = entries[0]?.isIntersecting === true; intersectionSeen = true;
     if (!visible && identityPhase === "revealing" && owns()) settleIdentity();
@@ -14930,8 +15124,11 @@ function startMusicPersonIdentityMotion() {
   const ownerObserver = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
   for (let node = note.parentElement; node; node = node.parentElement) ownerObserver?.observe(node, { attributes: true, attributeFilter: ["inert", "aria-hidden", "hidden", "data-v3-booting"] });
   document.addEventListener("visibilitychange", sync); reducedMotion.addEventListener("change", sync);
-  musicPersonIdentityMotion = { entryKey, note, dispose() {
-    disposed = true; clearIdentity(); if (frame) cancelAnimationFrame(frame); observer?.disconnect(); ownerObserver?.disconnect();
+  musicPersonIdentityMotion = { entryKey, note, refresh() {
+    resonance?.refresh();
+    if (!frame && owns() && (visible || resonance?.active()) && !reducedMotion.matches) frame = requestAnimationFrame(tick);
+  }, dispose() {
+    disposed = true; clearIdentity(); resonance?.dispose(); if (frame) cancelAnimationFrame(frame); observer?.disconnect(); ownerObserver?.disconnect();
     document.removeEventListener("visibilitychange", sync); reducedMotion.removeEventListener("change", sync);
     flights.forEach(animation => animation.cancel()); note.style.visibility = "";
     note.removeAttribute("data-signature-visible"); effect.shimmer.setAttribute("opacity", "0");
