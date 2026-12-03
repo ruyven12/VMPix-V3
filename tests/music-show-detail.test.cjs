@@ -32,7 +32,7 @@ function dom() {
     return node.tag === text;
   });
   function node(tag) {
-    const n = { tag, className: '', children: [], parentElement: null, attributes: {}, dataset: {}, events: {}, hidden: false, inert: false,
+    const n = { tag, className: '', style: {}, children: [], parentElement: null, attributes: {}, dataset: {}, events: {}, hidden: false, inert: false,
       isConnected: true, scrollTop: 123, scrollLeft: 7, clientWidth: 300, offsetWidth: 56, offsetLeft: 0, textContent: '',
       append(...items) { items.forEach(item => { item.remove?.(); item.parentElement = this; this.children.push(item); }); },
       prepend(...items) { items.forEach(item => { item.parentElement = this; }); this.children.unshift(...items); },
@@ -311,4 +311,111 @@ test('canonical rebase does not mutate a departing Show route object owned by an
   f.c.shellRenderedRoute=origin;f.c.musicShowsSetsDataState='live';f.c.canonicalizeMusicShowRoute({show_id:'216'});
   assert.equal(origin.showId,'other');assert.equal(origin.canonicalUrl,'/music/shows/010124');
   assert.equal(f.c.v3RouteContext.route.canonicalUrl,'/music/shows/122223');assert.equal(f.history.state.origin,'/music/people/1');
+});
+
+
+function bandConduitFixture() {
+  const d=dom(),viewport=d.node('section'),content=d.node('div'),list=d.node('ul'),item=d.node('li'),row=d.node('button'),art=d.node('span');
+  viewport.setAttribute('data-band-detail-viewport','');content.setAttribute('data-band-detail-content','');row.className='band-captured-set-row';art.className='band-captured-set-art';
+  row.dataset.setCode='091726';viewport.append(content);content.append(list);list.append(item);item.append(row);item.firstElementChild=row;row.append(art);
+  art.getBoundingClientRect=()=>({x:30,y:140,left:30,top:140,right:330,bottom:400,width:300,height:260});
+  const album={album_id:'trawl-album',band_id:'trawl',date_folder:'091726',status:'resolved'},show={setCode:'091726',smug_albums:[album]},source=[show];
+  const session={source,entry:'band-entry',bandId:'trawl',selected:0,rows:source,list};
+  let route={name:'band-detail',bandId:'trawl',canonicalUrl:'/music/bands/trawl'},now=100;
+  const target={name:'set-detail',bandId:'trawl',setCode:'091726',canonicalUrl:'/music/bands/trawl/091726'};
+  const ctx=vm.createContext({...d,bandCapturedSetsSession:session,activeMusicBand:{band_id:'trawl'},bandContentState:{active:'sets',transition:null},
+    musicShowsSetsDataState:'live',musicShowsSetsCollection:source,musicBandsIndex:{dataset:{bandsDataState:'live'}},bandDetailContent:content,
+    v3RouteContext:{entry:'band-entry'},getRouteFromUrl:url=>url?target:route,
+    getBandId:band=>band.band_id,normalizeSetCode:value=>String(value||'').trim().toLowerCase(),createBandSlug:value=>String(value||'').toLowerCase().replace(/ /g,'-'),
+    getMusicShowSmugAlbums:show=>show.smug_albums||[],getMusicShowAlbumBandId:album=>album.band_id||'',getMusicShowAlbumBandName:album=>album.band||'',
+    getMusicShowAlbumDateFolder:(show,album)=>album.date_folder||show.setCode,getMusicShowRouteCode:show=>show.setCode,
+    getSetRouteUrl:(band,code)=>'/music/bands/'+band+'/'+code,
+    shellRenderedRoute:route,history:{state:{v3EntryId:'band-entry'}},shellPassageGeneration:1,performance:{now:()=>now},
+    shellDataConduitIntents:new WeakSet(),shellBackSweep:null,SHELL_DATA_CONDUIT_WINDOW_MS:650,innerWidth:412,innerHeight:915,Object,String,Set});
+  ['getMusicShowAlbumForBand','getMusicShowAlbumSetRoute','getMusicShowAlbumPreviewAlbumId','getBandCapturedSetConduitSource'].forEach(name=>load(ctx,name));
+  const shell=fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8');
+  ['createShellDataConduitIntent','consumeShellDataConduitIntent','isRepeatedShellDataConduitIntent'].forEach(name=>load(ctx,name,shell));
+  const event={isTrusted:true,type:'click',currentTarget:row,detail:1};
+  return {...d,ctx,viewport,content,list,item,row,art,album,show,session,target,event,setTime:value=>now=value,setRoute:value=>{route=value;ctx.shellRenderedRoute=value;}};
+}
+
+test('Band captured-set intent uses the selected live button, reserved poster bounds, content root and exact resolved album',()=>{
+  const f=bandConduitFixture(),proof=f.ctx.getBandCapturedSetConduitSource(f.row,f.target);
+  assert.equal(proof.albumId,'trawl-album');assert.equal(proof.content,f.content);assert.equal(proof.viewport,f.viewport);assert.equal(proof.art,f.art);
+  const intent=f.ctx.createShellDataConduitIntent(f.event,f.row,f.target.canonicalUrl,'trawl-album');assert(intent);
+  assert.equal(intent.sourceElement,f.row);assert.equal(intent.sourceContent,f.content);assert.equal(intent.bandEnvironment,f.viewport);
+  assert.equal(intent.sourceBounds.x,30);assert.equal(intent.sourceBounds.width,300);assert.equal(intent.albumId,'trawl-album');
+  assert.equal(f.art.querySelector('img'),null,'a missing/unloaded poster uses its real reserved art, never a guessed image');
+  assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),intent);assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),null);
+});
+
+test('Band conduit rejects wrong row/Band/date/album, lone-album mismatches, ambiguous albums and inactive/unverified owners',()=>{
+  const f=bandConduitFixture(),proof=(target=f.target,id='')=>f.ctx.getBandCapturedSetConduitSource(f.row,target,id);
+  assert.equal(proof({...f.target,bandId:'other'}),null);assert.equal(proof({...f.target,setCode:'wrong'}),null);assert.equal(proof(f.target,'wrong-album'),null);
+  f.album.band_id='other';assert.equal(proof(),null,'the existing lone-album fallback is not accepted as relationship proof');f.album.band_id='trawl';
+  f.show.smug_albums.push({...f.album,album_id:'second'});assert.equal(proof(),null);f.show.smug_albums.pop();
+  f.album.status='pending';assert.equal(proof(),null);f.album.status='resolved';
+  f.session.selected=1;assert.equal(proof(),null);f.session.selected=0;
+  f.session.entry='old';assert.equal(proof(),null);f.session.entry='band-entry';
+  f.ctx.bandContentState.active='statistics';assert.equal(proof(),null);f.ctx.bandContentState.active='sets';
+  f.ctx.musicBandsIndex.dataset.bandsDataState='error';assert.equal(proof(),null);f.ctx.musicBandsIndex.dataset.bandsDataState='live';
+  f.row.disabled=true;assert.equal(proof(),null);f.row.disabled=false;
+  f.row.setAttribute('inert','');assert.equal(proof(),null);f.row.removeAttribute('inert');
+  f.ctx.musicShowsSetsCollection=[];assert.equal(proof(),null);
+});
+
+test('Band intent creation/consumption keeps trusted freshness and revalidates selection before a one-use passage',()=>{
+  const f=bandConduitFixture(),create=()=>f.ctx.createShellDataConduitIntent(f.event,f.row,f.target.canonicalUrl,'trawl-album');
+  assert.equal(f.ctx.createShellDataConduitIntent({...f.event,isTrusted:false},f.row,f.target.canonicalUrl,'trawl-album'),null);
+  assert.equal(f.ctx.createShellDataConduitIntent({...f.event,currentTarget:f.art},f.row,f.target.canonicalUrl,'trawl-album'),null);
+  let intent=create();f.session.selected=1;assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),null);f.session.selected=0;
+  intent=create();f.setTime(751);assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),null);f.setTime(100);
+  intent=create();f.ctx.v3RouteContext={entry:'other'};assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),null);f.ctx.v3RouteContext={entry:'band-entry'};
+  intent=create();assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,true),null);
+  intent=create();assert.equal(f.ctx.consumeShellDataConduitIntent(intent,f.target,false),intent);
+  f.ctx.shellBackSweep={kind:'data-conduit',intent};const repeat=create();assert.equal(f.ctx.isRepeatedShellDataConduitIntent(repeat),true);assert.equal(f.ctx.isRepeatedShellDataConduitIntent(repeat),false);
+  f.art.getBoundingClientRect=()=>({width:0,height:0});assert.equal(create(),null);
+});
+
+test('native Band captured-set navigation preserves its history checkpoint/Back flags and adds only the verified conduit option',()=>{
+  const f=bandConduitFixture(),navigations=[];const history=f.ctx.history;
+  history.state={v3EntryId:'band-entry',fromBandsIndex:true,returnUrl:'/music/bands?view=radar'};history.replaceState=function(state){this.state=state;};
+  Object.assign(f.ctx,{window:{history,location:{href:'/music/bands/trawl'}},getSetCode:row=>row.dataset.setCode,getSetsRows:()=>[],
+    normalizeBandsReturnUrl:value=>value,bandsIndexReturnUrl:'/music/bands',getBandSetsRouteUrl:band=>'/music/bands/'+band+'/sets',getBandRouteUrl:band=>'/music/bands/'+band,
+    beginArchiveRelationshipAnalytics:()=>null,stageArchiveRelationshipAnalytics(){},stageArchiveGalleryAnalytics(){},navigateToRoute:(...args)=>navigations.push(args)});
+  load(f.ctx,'navigateToSetDetail');f.ctx.navigateToSetDetail(f.row,f.event);
+  assert.equal(navigations[0][0],'/music/bands/trawl/091726');assert(navigations[0][1].dataConduitIntent);
+  assert.equal(history.state.bandCapturedSets.index,0);assert.equal(history.state.bandCapturedSets.scrollTop,123);
+  assert.equal(navigations[0][1].historyState.fromBandCapturedSets,true);assert.equal(navigations[0][1].historyState.fromSetsArchive,false);
+  const old=f.node('button');old.dataset.setCode='091726';f.ctx.navigateToSetDetail(old,{...f.event,currentTarget:old});
+  assert.equal(navigations[1][1].dataConduitIntent,null);assert.equal(navigations[1][1].historyState.fromSetsArchive,true);
+});
+
+test('Band bridge snapshots only actual loaded atmosphere paint with frozen opacity/crop and leaves source loaders untouched',()=>{
+  const d=dom(),viewport=d.node('section'),layer=d.node('div');layer.setAttribute('data-band-detail-atmosphere','');viewport.append(layer);
+  viewport.getBoundingClientRect=()=>({left:0,top:0,right:412,bottom:915,width:412,height:915});
+  const styles=new Map([[viewport,{background:'measured-band-background'}],[layer,{display:'block',visibility:'visible',opacity:'.8'}]]);
+  for(const [src,complete,opacity]of [['current',true,'.7'],['outgoing',true,'.3'],['pending',false,'1'],['hidden',true,'0']]){
+    const image=d.node('img');Object.assign(image,{src,complete,naturalWidth:800});layer.append(image);
+    styles.set(image,{display:'block',visibility:'visible',opacity,position:'absolute',inset:'-16px',width:'444px',height:'947px',maxWidth:'none',objectFit:'cover',objectPosition:'50% 50%',filter:'blur(7px) saturate(.72)'});
+  }
+  const ctx=vm.createContext({...d,getComputedStyle:node=>styles.get(node)});load(ctx,'captureBandDataConduitEnvironment',fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8'));
+  const paint=ctx.captureBandDataConduitEnvironment(viewport);assert.equal(paint.background,'measured-band-background');assert.equal(paint.bounds.width,412);
+  assert.deepEqual(paint.atmosphere.children.map(node=>node.src),['current','outgoing']);assert.equal(paint.atmosphere.style.opacity,'.8');
+  assert.equal(paint.atmosphere.children[0].style.opacity,'.7');assert.equal(paint.atmosphere.children[0].style.filter,'blur(7px) saturate(.72)');assert.equal(paint.atmosphere.children[0].style.transition,'none');
+  styles.get(layer.children[0]).opacity='0';assert.equal(paint.atmosphere.children[0].style.opacity,'.7');assert.equal(layer.children.length,4);
+  assert.equal(ctx.captureBandDataConduitEnvironment(null),null);
+});
+
+test('the shared passage still commits immediately under reduced motion and uses its existing visual-unavailable fallback',()=>{
+  const shellSource=fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8');
+  for(const reduced of [true,false]){
+    let commits=0;const finishes=[];
+    const ctx=vm.createContext({performance:{now:()=>0},shellBackSweep:null,v3RouteContext:{entry:'destination'},AbortController,
+      setTimeout:()=>1,requestAnimationFrame:()=>1,window:{addEventListener(){},visualViewport:null},shell:{addEventListener(){}},Element:{prototype:{animate(){}}},reducedMotion:{matches:reduced},
+      SHELL_DATA_CONDUIT_TIMING:{duration:1240,commit:210},finishShellDataConduit:(_passage,status,reason)=>finishes.push([status,reason]),
+      extractShellDataConduit(){throw Error('no usable source paint');},bridgeShellDataConduitEnvironment(){throw Error('must not reach');}});
+    load(ctx,'commitShellDataConduit',shellSource);ctx.commitShellDataConduit({},()=>commits++,1);
+    assert.equal(commits,1);assert.deepEqual(finishes,[['fallback',reduced?'reduced-motion':'visual-unavailable']]);
+  }
 });

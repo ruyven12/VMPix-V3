@@ -5029,17 +5029,19 @@ let shellPassageGeneration = 0;
 
 function createShellDataConduitIntent(event, source, destination, albumId = "") {
   const route = getRouteFromUrl(), target = getRouteFromUrl(destination);
-  const viewport = source?.closest("[data-synchronicity-viewport]");
+  const band = route.name === "band-detail" ? getBandCapturedSetConduitSource(source, target, String(albumId || "").trim()) : null;
+  const viewport = band?.viewport || source?.closest("[data-synchronicity-viewport]");
   if (!event?.isTrusted || event.type !== "click" || event.currentTarget !== source ||
-      !["music-shows", "show-detail"].includes(route.name) || shellRenderedRoute?.canonicalUrl !== route.canonicalUrl ||
+      (!["music-shows", "show-detail"].includes(route.name) && !band) || shellRenderedRoute?.canonicalUrl !== route.canonicalUrl ||
       !source?.isConnected || !viewport || viewport.hidden || viewport.inert ||
-      !source.matches(".synchronicity-bill .show-set-card") ||
+      (!band && !source.matches(".synchronicity-bill .show-set-card")) ||
       target.name !== "set-detail" || !history.state?.v3EntryId) return null;
-  const bounds = source.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return null;
+  const bounds = (band?.art || source).getBoundingClientRect();
+  if (!bounds.width || !bounds.height || (band && (bounds.right <= 0 || bounds.left >= innerWidth || bounds.bottom <= 0 || bounds.top >= innerHeight))) return null;
   const intent = Object.freeze({
     sourceElement: source, sourceContext: v3RouteContext, sourceEntry: history.state.v3EntryId, sourceUrl: route.canonicalUrl,
-    destination: target.canonicalUrl, albumId: String(albumId || "").trim(),
+    destination: target.canonicalUrl, albumId: band?.albumId || String(albumId || "").trim(),
+    sourceContent: band?.content || viewport, bandEnvironment: band?.viewport || null,
     sourceBounds: Object.freeze({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }),
     generation: shellPassageGeneration, createdAt: performance.now(),
   });
@@ -5050,7 +5052,9 @@ function createShellDataConduitIntent(event, source, destination, albumId = "") 
 function consumeShellDataConduitIntent(intent, target, isBack) {
   if (!intent || !shellDataConduitIntents.delete(intent)) return null;
   const source = getRouteFromUrl();
-  if (isBack || !["music-shows", "show-detail"].includes(source.name) || target.name !== "set-detail" ||
+  const band = source.name === "band-detail" && intent.bandEnvironment
+    ? getBandCapturedSetConduitSource(intent.sourceElement, target, intent.albumId) : null;
+  if (isBack || (!["music-shows", "show-detail"].includes(source.name) && !band) || target.name !== "set-detail" ||
       intent.sourceContext !== v3RouteContext || intent.sourceEntry !== history.state?.v3EntryId ||
       intent.sourceUrl !== source.canonicalUrl || intent.destination !== target.canonicalUrl ||
       intent.generation !== shellPassageGeneration || performance.now() - intent.createdAt > SHELL_DATA_CONDUIT_WINDOW_MS) return null;
@@ -5120,7 +5124,7 @@ function animateShellDataConduit(passage, element, frames, start, duration, easi
 // DATA-03.3: bounded, inert paint copies of on-screen information, never the Nexus artwork.
 // All geometry/style reads precede writes. No source DOM, image cache or restoration state is changed.
 function captureShellDataConduitContent(passage) {
-  const viewport = passage.intent.sourceElement.closest("[data-synchronicity-viewport]");
+  const viewport = passage.intent.sourceContent || passage.intent.sourceElement.closest("[data-synchronicity-viewport]");
   const bounds = viewport.getBoundingClientRect();
   const clip = { left: Math.max(0, bounds.left), right: Math.min(innerWidth, bounds.right),
     top: Math.max(passage.top, bounds.top), bottom: Math.min(passage.bottom, bounds.bottom) };
@@ -5326,7 +5330,30 @@ function prepareShellDataConduitControls(passage) {
 
 // DATA-03.4: retain the actual Shell source surface behind the real destination content.
 // Full Shell dimensions preserve its cover crop; only the content area above Engine is painted.
+function captureBandDataConduitEnvironment(viewport) {
+  if (!viewport) return null;
+  const bounds = viewport.getBoundingClientRect(), background = getComputedStyle(viewport).background;
+  const atmosphere = viewport.querySelector("[data-band-detail-atmosphere]");
+  let painted = null;
+  if (atmosphere) {
+    const style = getComputedStyle(atmosphere);
+    if (style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0) {
+      painted = atmosphere.cloneNode(false); painted.removeAttribute("id");
+      Object.assign(painted.style, { opacity: style.opacity, transition: "none", pointerEvents: "none" });
+      for (const image of atmosphere.querySelectorAll("img")) {
+        const imageStyle = getComputedStyle(image);
+        if (!image.complete || !image.naturalWidth || imageStyle.display === "none" || imageStyle.visibility !== "visible" || Number(imageStyle.opacity) <= 0) continue;
+        const copy = image.cloneNode(false); copy.removeAttribute("id");
+        for (const property of ["position","inset","width","height","maxWidth","objectFit","objectPosition","filter","opacity"]) copy.style[property] = imageStyle[property];
+        copy.style.transition = "none"; painted.append(copy);
+      }
+    }
+  }
+  return { bounds, background, atmosphere: painted };
+}
+
 function bridgeShellDataConduitEnvironment(passage) {
+  const bandPaint = captureBandDataConduitEnvironment(passage.intent.bandEnvironment);
   const bounds = shell.getBoundingClientRect();
   const background = getComputedStyle(shell, "::before").background;
   const environment = document.createElement("div");
@@ -5339,6 +5366,13 @@ function bridgeShellDataConduitEnvironment(passage) {
   const source = document.createElement("div"), violet = document.createElement("div");
   source.className = "shell-data-conduit__atmosphere";
   source.style.background = background;
+  if (bandPaint) {
+    const bounds = bandPaint.bounds;
+    Object.assign(environment.style, { left: bounds.left + "px", top: bounds.top + "px", width: bounds.width + "px", height: bounds.height + "px",
+      clipPath: "inset(" + Math.max(0, passage.top - bounds.top) + "px 0 " + Math.max(0, bounds.bottom - passage.bottom) + "px 0)" });
+    source.style.background = bandPaint.background;
+    if (bandPaint.atmosphere) source.append(bandPaint.atmosphere);
+  }
   violet.className = "shell-data-conduit__violet";
   environment.append(source, violet);
   passage.environment = environment;

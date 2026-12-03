@@ -1190,6 +1190,28 @@ function returnToBandsIndexRoute() {
   navigateToRoute(returnUrl, { navigationDirection: "back", shouldFocusBandsView: true });
 }
 
+function getBandCapturedSetConduitSource(row, target, requestedAlbumId = "") {
+  const session = bandCapturedSetsSession, route = getRouteFromUrl();
+  if (!session || route.name !== "band-detail" || musicShowsSetsDataState !== "live"
+    || musicBandsIndex?.dataset.bandsDataState !== "live" || session.source !== musicShowsSetsCollection
+    || session.entry !== v3RouteContext.entry || session.bandId !== route.bandId || getBandId(activeMusicBand) !== route.bandId
+    || bandContentState.active !== "sets" || bandContentState.transition || !row?.isConnected || row.disabled
+    || !row.classList.contains("band-captured-set-row") || session.list.children[session.selected]?.firstElementChild !== row
+    || row.closest('[hidden],[inert],[aria-hidden="true"]')) return null;
+  const show = session.rows[session.selected], code = normalizeSetCode(show?.setCode);
+  if (target?.name !== "set-detail" || target.bandId !== session.bandId || target.setCode !== code
+    || row.dataset.setCode !== code || target.canonicalUrl !== getSetRouteUrl(session.bandId, code)) return null;
+  const album = getMusicShowAlbumForBand(show, activeMusicBand, code), albumId = getMusicShowAlbumPreviewAlbumId(album);
+  if (!albumId || String(album?.status || "").toLowerCase() !== "resolved"
+    || getMusicShowAlbumSetRoute(show, album) !== target.canonicalUrl) return null;
+  const matches = new Set(getMusicShowSmugAlbums(show).filter(item => String(item.status || "").toLowerCase() === "resolved"
+    && getMusicShowAlbumSetRoute(show, item) === target.canonicalUrl).map(getMusicShowAlbumPreviewAlbumId).filter(Boolean));
+  if (matches.size !== 1 || !matches.has(albumId) || (requestedAlbumId && requestedAlbumId !== albumId)) return null;
+  const viewport = row.closest("[data-band-detail-viewport]"), art = row.querySelector(".band-captured-set-art");
+  if (!viewport || viewport.hidden || viewport.inert || !art || !bandDetailContent.contains(row)) return null;
+  return { viewport, content: bandDetailContent, art, albumId };
+}
+
 function navigateToSetDetail(row, event) {
   const setCode = getSetCode(row, getSetsRows().indexOf(row));
   const bandId = getBandId(activeMusicBand) || getRouteFromUrl().bandId;
@@ -1212,7 +1234,10 @@ function navigateToSetDetail(row, event) {
   })) : null;
   stageArchiveRelationshipAnalytics(relationship, getSetRouteUrl(bandId, setCode));
   stageArchiveGalleryAnalytics(event, "music", getSetRouteUrl(bandId, setCode));
-  navigateToRoute(getSetRouteUrl(bandId, setCode), {
+  const destination = getSetRouteUrl(bandId, setCode);
+  const conduitSource = fromBandCapturedSets ? getBandCapturedSetConduitSource(row, getRouteFromUrl(destination)) : null;
+  navigateToRoute(destination, {
+    dataConduitIntent: conduitSource ? createShellDataConduitIntent(event, row, destination, conduitSource.albumId) : null,
     historyState: {
       bandUrl: getBandRouteUrl(bandId),
       setsArchiveUrl,
