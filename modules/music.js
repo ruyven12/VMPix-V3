@@ -7346,7 +7346,7 @@ function setMusicPersonDetailVisible(isVisible) {
     setSetGalleryVisible(false);
     setLightboxVisible(false);
   }
-  if (!isVisible) stopMusicPersonIdentityMotion();
+  if (!isVisible) { closeMusicPersonPhotoFocus(false); stopMusicPersonIdentityMotion(); }
   personDetail.setAttribute("aria-hidden", String(!isVisible));
   if (isVisible) {
     personDetail.removeAttribute("inert");
@@ -9328,8 +9328,10 @@ function setSetArchiveReadoutVisible(visible) {
   scheduleSetReadoutCycle();
 }
 
-// S13D: an Individual Set content mode. The shared lightbox and its consumers stay separate.
+// One Focus controller; the Set and Person adapters retain their own data/history.
 let setFocusSession = null;
+let musicPhotoFocusSession = null;
+let personPhotoFocusSession = null;
 
 function isSetFocusCurrent(session = setFocusSession) {
   return Boolean(session && session === setFocusSession && session.context === v3RouteContext &&
@@ -9337,98 +9339,80 @@ function isSetFocusCurrent(session = setFocusSession) {
     activeSetGalleryPhotoMode === session.origin && session.root.isConnected);
 }
 
-function closeSetFocus(restore = true) {
-  if (restore && backSetDossierMode()) return;
-  const s = setFocusSession;
-  if (!s) return;
-  const canRestore = restore && isSetFocusCurrent(s);
-  setFocusSession = null;
-  s.events.abort();
-  if (s.pending) { s.pending.onload = s.pending.onerror = null; s.pending.removeAttribute("src"); }
-  s.root.hidden = true;
-  s.root.removeAttribute("aria-busy");
-  s.image.replaceChildren();
-  s.status.textContent = "";
-  setGallery.classList.remove("is-set-focus");
-  s.siblings.forEach(([node, inert]) => { node.inert = inert; });
-  if (canRestore) {
-    // Hero adopts the viewed preview photo; All retains its DOM, loaded range and scroll position.
-    if (s.origin === "preview") syncSetFeaturedPhoto(activeGalleryPhoto);
-    s.scroller.scrollTo({ top: s.scrollTop, left: s.scrollLeft, behavior: "instant" });
-    const target = s.origin === "preview" ? setGallery.querySelector("[data-set-featured-open]") : s.trigger;
-    if (target?.isConnected) target.focus({ preventScroll: true });
-  }
+function isMusicPhotoFocusCurrent(session = musicPhotoFocusSession) {
+  return Boolean(session && session === musicPhotoFocusSession && session.context === v3RouteContext &&
+    session.entry === v3RouteContext.entry && session.root.isConnected && session.owner.current(session));
 }
 
-function selectSetFocusPhoto(index, intent = null) {
-  const s = setFocusSession;
-  if (!isSetFocusCurrent(s) || !s.tiles.length) return;
-  // Match the existing viewer's wraparound, confined to this opening's loaded range.
-  const position = ((index % s.tiles.length) + s.tiles.length) % s.tiles.length;
-  const tile = s.tiles[position], photo = setFeaturedPhotoRecords.get(tile);
-  if (!photo || !galleryGrid.contains(tile)) { closeSetFocus(false); return; }
-  const key = getSetGalleryAllModePhotoKey(photo);
-  selectGalleryPhoto(tile);
-  s.counter.textContent = `${String(position + 1).padStart(2, "0")} / ${String(s.tiles.length).padStart(2, "0")}`;
-  s.stage.setAttribute("aria-label", `Photograph ${position + 1} of ${s.tiles.length} loaded photographs`);
+function closeMusicPhotoFocus(session = musicPhotoFocusSession, restore = true) {
+  if (!session || session !== musicPhotoFocusSession) return;
+  const canRestore = restore && (isMusicPhotoFocusCurrent(session) || session.owner.restoreAllowed?.(session));
+  musicPhotoFocusSession = null;
+  if (setFocusSession === session) setFocusSession = null;
+  if (personPhotoFocusSession === session) personPhotoFocusSession = null;
+  session.events.abort();
+  if (session.pending) { session.pending.onload = session.pending.onerror = null; session.pending.removeAttribute("src"); }
+  session.root.hidden = true; session.root.removeAttribute("aria-busy");
+  session.image.replaceChildren(); session.status.textContent = "";
+  session.siblings.forEach(([node, inert]) => { node.inert = inert; });
+  session.owner.closed(session, canRestore);
+}
+
+function closeSetFocus(restore = true) {
+  if (restore && backSetDossierMode()) return;
+  if (setFocusSession) closeMusicPhotoFocus(setFocusSession, restore);
+}
+
+function selectMusicPhotoFocusPhoto(index, intent = null) {
+  const s = musicPhotoFocusSession;
+  if (!isMusicPhotoFocusCurrent(s) || !s.entries.length) return;
+  const position = ((index % s.entries.length) + s.entries.length) % s.entries.length, entry = s.entries[position];
+  if (!s.owner.contains(entry)) { closeMusicPhotoFocus(s, false); return; }
+  const key = entry.key; s.index = position; s.owner.select(entry, position);
+  s.counter.textContent = String(position + 1).padStart(2, "0") + " / " + String(s.entries.length).padStart(2, "0");
+  s.stage.setAttribute("aria-label", "Photograph " + (position + 1) + " of " + s.entries.length + " " + (s.owner.collectionLabel || "loaded photographs"));
+  s.owner.render?.(s, entry, position);
   if (s.key === key && (s.pending || s.displayedKey === key)) return;
   s.key = key;
-  queueMicrotask(() => { if (isSetFocusCurrent(s)) checkpointV3Resume(); });
+  queueMicrotask(() => { if (isMusicPhotoFocusCurrent(s)) checkpointV3Resume(); });
   const request = ++s.request;
   if (s.pending) { s.pending.onload = s.pending.onerror = null; s.pending.removeAttribute("src"); }
-  s.pending = null;
-  s.root.setAttribute("aria-busy", "true");
-  s.status.textContent = `Loading photograph ${position + 1}...`;
-  const current = () => isSetFocusCurrent(s) && s.request === request &&
-    getSetGalleryAllModePhotoKey(setFeaturedPhotoRecords.get(activeGalleryPhoto)) === key;
+  s.pending = null; s.root.setAttribute("aria-busy", "true"); s.status.textContent = "Loading photograph " + (position + 1) + "...";
+  const current = () => isMusicPhotoFocusCurrent(s) && s.request === request && s.entries[s.index]?.key === key && s.owner.selectedKey(s) === key;
   const commit = (image, failed = false) => {
     if (!current()) return;
-    s.pending = null;
-    s.image.replaceChildren(image);
-    s.displayedKey = key;
-    s.root.setAttribute("aria-busy", "false");
-    s.status.textContent = failed ? "Photograph unavailable." : "";
+    s.pending = null; s.image.replaceChildren(image); s.displayedKey = key;
+    s.root.setAttribute("aria-busy", "false"); s.status.textContent = failed ? "Photograph unavailable." : "";
     s.images.delete(key); s.images.set(key, { image, failed });
     while (s.images.size > 3) s.images.delete(s.images.keys().next().value);
     if (!failed && intent && currentArchiveAnalyticsIntent(intent) && document.visibilityState === "visible") {
       dispatchArchiveAnalytics("photo_view", { archive: "music", content_type: "photo",
-        photo_position: position + 1, navigation_method: intent.method }, intent.ticket, tile);
+        photo_position: position + 1, navigation_method: intent.method }, intent.ticket, entry.tile);
     }
   };
   const cached = s.images.get(key);
   if (cached) { commit(cached.image, cached.failed); return; }
-  // Keep the prior decoded photograph visible until its replacement is ready.
-  // On initial entry, reuse the already visible hero/thumbnail as an immediate preview.
   if (!s.image.firstChild) {
-    const hero = setFeaturedPhotoLoad?.displayedKey === key
-      ? setGallery.querySelector("[data-set-featured-open] img") : null;
-    const preview = hero || tile.querySelector("img");
+    const preview = entry.preview?.();
     if (preview?.complete && preview.naturalWidth) {
-      const copy = preview.cloneNode(); copy.className = ""; copy.removeAttribute("loading");
-      copy.alt = photo.caption || `Concert photograph of ${setGalleryBand?.textContent || "this band"}`;
+      const copy = preview.cloneNode(); copy.className = ""; copy.removeAttribute("loading"); copy.alt = entry.alt;
       protectArchiveImage(copy); s.image.replaceChildren(copy);
     }
   }
-  const sources = [...new Set([getGalleryPhotoLightboxSrc(tile), photo.imageSrc, galleryImageFallbackSrc].filter(Boolean))];
-  let sourceIndex = 0;
+  const sources = [...new Set([...entry.sources, galleryImageFallbackSrc].filter(Boolean))]; let sourceIndex = 0;
   function load() {
     if (!current()) return;
     if (sourceIndex >= sources.length) {
-      s.pending = null; s.image.replaceChildren(); s.root.setAttribute("aria-busy", "false");
-      s.status.textContent = "Photograph unavailable."; return;
+      s.pending = null; s.image.replaceChildren(); s.root.setAttribute("aria-busy", "false"); s.status.textContent = "Photograph unavailable."; return;
     }
-    const src = sources[sourceIndex++], image = new Image();
-    const failed = src === galleryImageFallbackSrc;
-    s.pending = image;
-    image.alt = failed ? "Photograph unavailable" : photo.caption || `Concert photograph of ${setGalleryBand?.textContent || "this band"}`;
-    applyMusicGalleryImageLoading(image, 0, { firstVisible: true });
-    protectArchiveImage(image);
+    const src = sources[sourceIndex++], image = new Image(), failed = src === galleryImageFallbackSrc;
+    s.pending = image; image.alt = failed ? "Photograph unavailable" : entry.alt;
+    applyMusicGalleryImageLoading(image, 0, { firstVisible: true }); protectArchiveImage(image);
     image.onload = async () => {
       if (!current()) return;
       if (!image.naturalWidth || !image.naturalHeight) { image.onerror(); return; }
       if (image.decode) { try { await image.decode(); } catch { /* A loaded image remains usable. */ } }
-      image.onload = image.onerror = null;
-      commit(image, failed);
+      image.onload = image.onerror = null; commit(image, failed);
     };
     image.onerror = () => { image.onload = image.onerror = null; load(); };
     image.src = src;
@@ -9436,45 +9420,36 @@ function selectSetFocusPhoto(index, intent = null) {
   load();
 }
 
-function openSetFocus(tile, event, options = {}) {
-  if (v3RouteContext.pending && options.history !== false) return;
-  if (getRouteFromUrl().name !== "set-detail" || !setGallery?.closest(".set-dossier-viewport") ||
-    setGallery.getAttribute("aria-hidden") !== "false" || galleryGrid.classList.contains("is-gallery-hidden") ||
-    isLightboxOpen() || setFocusSession) return;
-  const tiles = Array.from(galleryGrid.querySelectorAll("[data-gallery-photo]")).filter(node => setFeaturedPhotoRecords.has(node));
-  const index = tiles.indexOf(tile), root = setGallery.querySelector("[data-set-focus]"), scroller = getActiveShellScroller();
-  if (!root || !scroller || index < 0) return;
-  if (options.history !== false) pushSetDossierMode("focus", activeSetGalleryPhotoMode);
-  const s = { root, scroller, context: v3RouteContext, albumId: setGallery.dataset.albumId,
-    origin: activeSetGalleryPhotoMode, tiles, trigger: event?.currentTarget || tile,
-    scrollTop: scroller.scrollTop, scrollLeft: scroller.scrollLeft,
-    events: new AbortController(), pending: null, request: 0, key: "", displayedKey: "", images: new Map(), gesture: null,
+function selectSetFocusPhoto(index, intent = null) {
+  if (setFocusSession && setFocusSession === musicPhotoFocusSession) selectMusicPhotoFocusPhoto(index, intent);
+}
+
+function openMusicPhotoFocus(owner, index, intent = null) {
+  if (musicPhotoFocusSession || !owner.root || !owner.entries.length || !owner.scroller) return null;
+  const root = owner.root;
+  const s = { ...owner.state, owner, root, scroller: owner.scroller, context: v3RouteContext, entry: v3RouteContext.entry,
+    entries: owner.entries, trigger: owner.trigger, scrollTop: owner.scroller.scrollTop, scrollLeft: owner.scroller.scrollLeft,
+    events: new AbortController(), pending: null, request: 0, index, key: "", displayedKey: "", images: new Map(), gesture: null,
     image: root.querySelector("[data-set-focus-image]"), stage: root.querySelector("[data-set-focus-stage]"),
     close: root.querySelector("[data-set-focus-close]"), previous: root.querySelector("[data-set-focus-prev]"),
     next: root.querySelector("[data-set-focus-next]"), counter: root.querySelector("[data-set-focus-counter]"),
-    status: root.querySelector("[data-set-focus-status]"),
-    siblings: Array.from(setGallery.children).filter(node => node !== root).map(node => [node, node.inert]) };
-  setFocusSession = s;
-  s.siblings.forEach(([node]) => { node.inert = true; });
-  setGallery.classList.add("is-set-focus");
-  root.hidden = false;
-  s.close.textContent = s.origin === "preview" ? "Return to Hero" : "Return to Gallery";
-  root.querySelector("[data-set-focus-range]").textContent = `${tiles.length} loaded${activeSetGalleryPhotoTotal > 0 ? ` / ${activeSetGalleryPhotoTotal} in album` : ""}`;
-  s.previous.disabled = s.next.disabled = tiles.length < 2;
+    status: root.querySelector("[data-set-focus-status]"), siblings: owner.siblings.map(node => [node, node.inert]) };
+  musicPhotoFocusSession = s; owner.opened(s);
+  s.siblings.forEach(([node]) => { node.inert = true; }); root.hidden = false;
+  s.close.textContent = owner.closeLabel; root.querySelector("[data-set-focus-range]").textContent = owner.range;
+  s.previous.disabled = s.next.disabled = s.entries.length < 2;
   const listen = (node, name, handler) => node.addEventListener(name, handler, { signal: s.events.signal });
   const move = (direction, event, method) => {
-    if (!isSetFocusCurrent(s)) { closeSetFocus(false); return; }
-    if (s.tiles.length > 1) selectSetFocusPhoto(s.tiles.indexOf(activeGalleryPhoto) + direction, beginArchiveAnalytics(event, method));
+    if (!isMusicPhotoFocusCurrent(s)) { closeMusicPhotoFocus(s, false); return; }
+    if (s.entries.length > 1) selectMusicPhotoFocusPhoto(s.index + direction, beginArchiveAnalytics(event, method));
   };
-  listen(s.close, "click", () => closeSetFocus());
+  listen(s.close, "click", owner.requestClose);
   listen(s.previous, "click", event => move(-1, event, "previous"));
   listen(s.next, "click", event => move(1, event, "next"));
   listen(root, "keydown", event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest("input,textarea,select,[contenteditable=true]")) return;
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSetFocus(); }
-    else if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
-      event.preventDefault(); event.stopPropagation(); move(event.key === "ArrowLeft" ? -1 : 1, event, "keyboard");
-    }
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); owner.requestClose(); }
+    else if (["ArrowLeft", "ArrowRight"].includes(event.key)) { event.preventDefault(); event.stopPropagation(); move(event.key === "ArrowLeft" ? -1 : 1, event, "keyboard"); }
   });
   listen(s.stage, "pointerdown", event => {
     if (!event.isPrimary || !["touch", "pen"].includes(event.pointerType)) return;
@@ -9482,15 +9457,52 @@ function openSetFocus(tile, event, options = {}) {
     try { s.stage.setPointerCapture(event.pointerId); } catch { /* Older webviews may omit capture. */ }
   });
   listen(s.stage, "pointerup", event => {
-    const g = s.gesture; s.gesture = null;
-    if (!g || g.id !== event.pointerId) return;
+    const g = s.gesture; s.gesture = null; if (!g || g.id !== event.pointerId) return;
     const dx = event.clientX - g.x, dy = event.clientY - g.y;
     if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) move(dx < 0 ? 1 : -1, event, "swipe");
   });
   listen(s.stage, "pointercancel", () => { s.gesture = null; });
-  listen(window, "pagehide", () => closeSetFocus(false));
-  selectSetFocusPhoto(index, beginArchiveAnalytics(event));
-  s.close.focus({ preventScroll: true });
+  listen(window, "pagehide", () => closeMusicPhotoFocus(s, false));
+  owner.setup?.(s, listen);
+  selectMusicPhotoFocusPhoto(index, intent); s.close.focus({ preventScroll: true });
+  return s;
+}
+
+function openSetFocus(tile, event, options = {}) {
+  if (v3RouteContext.pending && options.history !== false) return;
+  if (getRouteFromUrl().name !== "set-detail" || !setGallery?.closest(".set-dossier-viewport") ||
+    setGallery.getAttribute("aria-hidden") !== "false" || galleryGrid.classList.contains("is-gallery-hidden") ||
+    isLightboxOpen() || musicPhotoFocusSession) return;
+  const tiles = Array.from(galleryGrid.querySelectorAll("[data-gallery-photo]")).filter(node => setFeaturedPhotoRecords.has(node));
+  const index = tiles.indexOf(tile), root = setGallery.querySelector("[data-set-focus]"), scroller = getActiveShellScroller();
+  if (!root || !scroller || index < 0) return;
+  if (options.history !== false) pushSetDossierMode("focus", activeSetGalleryPhotoMode);
+  const origin = activeSetGalleryPhotoMode;
+  const entries = tiles.map(node => {
+    const photo = setFeaturedPhotoRecords.get(node), key = getSetGalleryAllModePhotoKey(photo);
+    return { tile: node, photo, key, sources: [getGalleryPhotoLightboxSrc(node), photo.imageSrc],
+      alt: photo.caption || "Concert photograph of " + (setGalleryBand?.textContent || "this band"),
+      preview: () => setFeaturedPhotoLoad?.displayedKey === key ? setGallery.querySelector("[data-set-featured-open] img") || node.querySelector("img") : node.querySelector("img") };
+  });
+  openMusicPhotoFocus({
+    root, scroller, entries, trigger: event?.currentTarget || tile,
+    state: { albumId: setGallery.dataset.albumId, origin, tiles }, siblings: Array.from(setGallery.children).filter(node => node !== root),
+    current: s => isSetFocusCurrent(s), contains: entry => galleryGrid.contains(entry.tile),
+    selectedKey: () => getSetGalleryAllModePhotoKey(setFeaturedPhotoRecords.get(activeGalleryPhoto)),
+    select: entry => selectGalleryPhoto(entry.tile),
+    closeLabel: origin === "preview" ? "Return to Hero" : "Return to Gallery",
+    range: tiles.length + " loaded" + (activeSetGalleryPhotoTotal > 0 ? " / " + activeSetGalleryPhotoTotal + " in album" : ""),
+    opened: s => { setFocusSession = s; setGallery.classList.add("is-set-focus"); },
+    closed: (s, restore) => {
+      setGallery.classList.remove("is-set-focus");
+      if (!restore) return;
+      if (s.origin === "preview") syncSetFeaturedPhoto(activeGalleryPhoto);
+      s.scroller.scrollTo({ top: s.scrollTop, left: s.scrollLeft, behavior: "instant" });
+      const target = s.origin === "preview" ? setGallery.querySelector("[data-set-featured-open]") : s.trigger;
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    },
+    requestClose: () => closeSetFocus()
+  }, index, beginArchiveAnalytics(event));
   if (options.history !== false) checkpointV3Resume();
 }
 
@@ -13793,7 +13805,7 @@ async function openMusicPersonTaggedPhotoLightboxFromThumb(item, lightboxPhotos,
   const show = options.show || {};
   const context = getMusicPersonTaggedShowHydrationContext({ ...show,
     personId: options.personId || show.personId, personName: options.personName });
-  const token = musicPersonTaggedShowHydrationToken, owner = v3RouteContext;
+  const token = musicPersonTaggedShowHydrationToken, owner = v3RouteContext, ownerEntry = v3RouteContext.entry;
   let photos = getMusicPersonTaggedLightboxPhotos(lightboxPhotos);
   const agrees = photos => !Number.isSafeInteger(show.expectedPhotoCount) || photos.length === show.expectedPhotoCount;
   if (!show.photosComplete || !agrees(photos)) {
@@ -13834,26 +13846,277 @@ async function openMusicPersonTaggedPhotoLightboxFromThumb(item, lightboxPhotos,
     }
   }
   if (owner !== v3RouteContext || !trigger.isConnected || !isMusicPersonTaggedShowHydrationCurrent(context.personId, token)) return;
-  openMusicPersonTaggedPhotoLightbox(photos, getMusicPersonTaggedLightboxIndexForPhoto(photos, item, photoIndex), trigger, show, options.analytics);
+  openMusicPersonTaggedPhotoLightbox(photos, getMusicPersonTaggedLightboxIndexForPhoto(photos, item, photoIndex), trigger, show, options.analytics, { ...options, expectedEntry: options.expectedEntry || ownerEntry });
 }
 
-function openMusicPersonTaggedPhotoLightbox(photos, photoIndex, trigger, show, analytics = null) {
-  const lightboxPhotos = getMusicPersonTaggedLightboxPhotos(photos);
-  if (lightboxPhotos.length === 0) {
-    return;
-  }
+let personPhotoFocusRoot = null;
+let personPhotoFocusRestore = null;
 
-  const safeIndex = Math.max(0, Math.min(Number.parseInt(photoIndex, 10) || 0, lightboxPhotos.length - 1));
-  const previousActiveGalleryPhoto = activeGalleryPhoto || null;
-  const returnContext = {
-    source: "person-detail",
-    focusElement: trigger || null,
-    previousActiveGalleryPhoto,
-    scrollTop: personDetail ? personDetail.scrollTop : 0,
+function getMusicPersonPhotoFocusRoot() {
+  if (personPhotoFocusRoot?.parentElement === personDetail) return personPhotoFocusRoot;
+  const template = setGallery?.querySelector("[data-set-focus]");
+  if (!template) return null;
+  const root = template.cloneNode(true); root.hidden = true; root.dataset.personPhotoFocus = "";
+  root.classList.add("person-photo-focus");
+  root.querySelector("[data-set-focus-image]").replaceChildren();
+  root.querySelector("[data-set-focus-status]").textContent = "";
+  const range = root.querySelector("[data-set-focus-range]"); range.id = "person-photo-focus-range";
+  root.querySelector("[data-set-focus-stage]").setAttribute("aria-describedby", range.id);
+  const rail = document.createElement("nav"); rail.className = "person-photo-focus-thumbs"; rail.dataset.personFocusThumbs = "";
+  rail.setAttribute("aria-label", "Person photographs in this collection");
+  const info = document.createElement("details"); info.className = "person-photo-focus-info"; info.dataset.personFocusInfo = "";
+  const summary = document.createElement("summary"); summary.textContent = "Photo Info";
+  const fields = document.createElement("dl"); fields.dataset.personFocusFields = ""; info.append(summary, fields);
+  root.querySelector(".set-focus-toolbar").prepend(info); root.append(rail);
+  personDetail.append(root); personPhotoFocusRoot = root; return root;
+}
+
+function getMusicPersonPhotoFocusInfo(photo, show) {
+  const rows = [
+    ["Caption", photo?.caption || photo?.Caption], ["Show", show?.title], ["Band", show?.bandContext],
+    ["Venue", show?.venue], ["Location", show?.location], ["Event date", getMusicPersonTaggedShowDateLabel(show)]
+  ];
+  const parts = getMusicPersonArchiveDateParts(photo?.originalDateTime || photo?.original_date_time || photo?.DateTimeOriginal || photo?.date_taken);
+  const date = formatMusicPersonArchiveDateParts(parts); if (date) rows.push(["Photographed", date]);
+  return rows.map(([label, value]) => [label, typeof value === "string" ? value.trim() : ""])
+    .filter(([label, value]) => value && !/^(pending|coming soon|unknown|(?:venue|location|show|band|date) pending)$/i.test(value)
+      && (label !== "Show" || !/^(Tagged Show \d+|Tagged Archive Photos)$/i.test(value)));
+}
+
+function readMusicPersonSourceGeometry(value, person) {
+  if (typeof person !== "string" || !person || !value || value.v !== 1 || value.p !== person || value.status !== "measured" || !Array.isArray(value.g)) return null;
+  if (JSON.stringify(value).length > 16000) return null;
+  const rows = new Map(), dimension = number => Number.isSafeInteger(number) && number > 0 && number <= 65535;
+  for (const group of value.g) {
+    if (!Array.isArray(group) || group.length !== 4) return null;
+    const [show, album, prefix, photos] = group;
+    if (![show, album].every(key => typeof key === "string" && key.length > 0 && key.length <= 300)
+      || typeof prefix !== "string" || prefix.length > 4096 || !Array.isArray(photos)) return null;
+    for (const photo of photos) {
+      if (!Array.isArray(photo) || photo.length !== 4) return null;
+      const [key, suffix, width, height] = photo;
+      if (typeof suffix !== "string") return null;
+      const asset = prefix + suffix;
+      if (typeof key !== "string" || !key.startsWith("id:") || key.length <= 3 || key.length > 600 || typeof suffix !== "string"
+        || asset.length > 4096 || !/^https?:\/\//i.test(asset) || !dimension(width) || !dimension(height)) return null;
+      const identity = JSON.stringify([show, album, key, asset]);
+      if (rows.has(identity)) return null;
+      rows.set(identity, { show, album, key, asset, width, height });
+    }
+  }
+  return rows;
+}
+
+function getMusicPersonSourceGeometryTargets() {
+  return [...personDetail.querySelectorAll(".person-show-tagged-thumb")].map(node => {
+    const image = node.querySelector("img"), card = node.closest(".person-show-card");
+    return { node, image, show: card?.dataset.personShowId || "", album: card?.dataset.personShowAlbumId || "",
+      key: node.dataset.personLegacyPhotoKey || "", asset: image?.currentSrc || image?.src || "" };
+  }).filter(target => target.image);
+}
+
+function captureMusicPersonSourceGeometry(person, previous = null) {
+  const known = readMusicPersonSourceGeometry(previous, person), groups = new Map();
+  const dimension = number => Number.isSafeInteger(number) && number > 0 && number <= 65535;
+  let unavailable = false;
+  const targets = getMusicPersonSourceGeometryTargets();
+  if (previous?.v === 1 && previous.p === person && previous.status === "budget"
+    && targets.some(target => !target.image.complete || !target.image.naturalWidth || !target.image.naturalHeight)) return { v: 1, p: person, status: "budget", g: [] };
+  targets.forEach(target => {
+    const identity = JSON.stringify([target.show, target.album, target.key, target.asset]), prior = known?.get(identity);
+    const loaded = target.image.complete && target.image.naturalWidth > 0 && target.image.naturalHeight > 0;
+    if (!loaded && !prior) return;
+    const width = loaded ? target.image.naturalWidth : prior.width, height = loaded ? target.image.naturalHeight : prior.height;
+    if (!target.key.startsWith("id:") || !target.show || !target.album || !/^https?:\/\//i.test(target.asset)
+      || !dimension(width) || !dimension(height)) { unavailable = true; return; }
+    const groupKey = JSON.stringify([target.show, target.album]);
+    if (!groups.has(groupKey)) groups.set(groupKey, { show: target.show, album: target.album, rows: [] });
+    const rows = groups.get(groupKey).rows;
+    if (!rows.some(row => row.key === target.key && row.asset === target.asset)) rows.push({ ...target, width, height });
+  });
+  if (unavailable) return { v: 1, p: person, status: "unavailable", g: [] };
+  const g = [...groups.values()].map(group => {
+    let prefix = group.rows[0].asset;
+    group.rows.slice(1).forEach(row => { while (prefix && !row.asset.startsWith(prefix)) prefix = prefix.slice(0, -1); });
+    return [group.show, group.album, prefix, group.rows.map(row => [row.key, row.asset.slice(prefix.length), row.width, row.height])];
+  });
+  const result = { v: 1, p: person, status: "measured", g };
+  return JSON.stringify(result).length <= 16000 ? result : { v: 1, p: person, status: "budget", g: [] };
+}
+
+function applyMusicPersonSourceGeometry(value, person) {
+  const rows = readMusicPersonSourceGeometry(value, person);
+  if (!rows) return { status: value?.status === "budget" ? "budget" : "unavailable", applied: 0 };
+  let applied = 0;
+  getMusicPersonSourceGeometryTargets().forEach(target => {
+    const row = rows.get(JSON.stringify([target.show, target.album, target.key, target.asset]));
+    if (!row) return;
+    const loaded = target.image.complete && target.image.naturalWidth > 0 && target.image.naturalHeight > 0;
+    const current = loaded && Number.isSafeInteger(target.image.naturalWidth) && target.image.naturalWidth <= 65535
+      && Number.isSafeInteger(target.image.naturalHeight) && target.image.naturalHeight <= 65535;
+    if (loaded && !current) return;
+    target.image.setAttribute("width", String(current ? target.image.naturalWidth : row.width));
+    target.image.setAttribute("height", String(current ? target.image.naturalHeight : row.height)); applied++;
+  });
+  return { status: applied === rows.size ? "matched" : "mismatch", applied };
+}
+
+function fitMusicPersonSourceGeometrySnapshot(ui) {
+  const focus = ui?.photoFocus;
+  if (!focus?.geometry) return ui;
+  const size = () => JSON.stringify({ version: V3_RESUME_VERSION, entry: v3RouteContext.entry, url: v3RouteContext.url,
+    ui, scroll: captureV3Scroll() }).length;
+  if (size() <= 16000) return ui;
+  focus.geometry = { v: 1, p: focus.person, status: "budget", g: [] };
+  if (personPhotoFocusSession) personPhotoFocusSession.sourceGeometryStatus = "budget";
+  if (size() > 16000) delete focus.geometry;
+  return ui;
+}
+
+function captureMusicPersonPhotoFocusState() {
+  const s = personPhotoFocusSession;
+  if (!s || s.context !== v3RouteContext) return null;
+  return { open: true, show: s.showId, album: s.albumId, person: s.personKey,
+    photo: s.entries[s.index]?.key || "", trigger: s.trigger?.id || "",
+    top: s.scrollTop, left: s.scrollLeft, rail: s.root.querySelector("[data-person-focus-thumbs]")?.scrollLeft || 0,
+    info: !!s.root.querySelector("[data-person-focus-info]")?.open, geometry: captureMusicPersonSourceGeometry(s.personKey, s.sourceGeometry) };
+}
+
+function adoptMusicPersonPhotoFocusEntry(entry) {
+  if (getRouteFromUrl().name !== "person-detail") return;
+  const key = JSON.stringify([entry || "", personDetail.querySelector("[data-person-signature]")?.dataset.signatureId || personDetail.dataset.personIdentity]);
+  const motion = musicPersonIdentityMotion, previous = motion?.entryKey;
+  if (motion && previous) {
+    if (musicPersonIdentityRevealVisits.has(previous)) musicPersonIdentityRevealVisits.add(key);
+    if (musicPersonResonanceRevealVisits.has(previous)) musicPersonResonanceRevealVisits.add(key);
+    if (musicPersonLegacyRevealVisits.has(previous)) musicPersonLegacyRevealVisits.set(key, musicPersonLegacyRevealVisits.get(previous));
+    motion.entryKey = key;
+  }
+  personDetail.dataset.personEntry = entry;
+  personDetail.querySelectorAll(".person-legacy-show").forEach(group => {
+    if (group._personGalleryState) group._personGalleryState.entry = entry;
+    if (group._personLegacyExpansion) group._personLegacyExpansion.entry = entry;
+  });
+}
+
+function closeMusicPersonPhotoFocus(restore = true) {
+  if (restore && backShellLocalDrilldown("music-person-focus")) return;
+  if (personPhotoFocusSession) closeMusicPhotoFocus(personPhotoFocusSession, restore);
+}
+
+function restoreMusicPersonPhotoFocusHistory(open, ui = {}) {
+  if (!open) { closeMusicPhotoFocus(personPhotoFocusSession, true); personPhotoFocusRestore = null; return true; }
+  const value = ui.photoFocus;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return true;
+  const valid = ["show", "album", "person", "photo", "trigger"].every(key => typeof value[key] === "string" && value[key].length <= 1500);
+  if (!valid || !value.photo || value.person !== personDetail.querySelector("[data-person-signature]")?.dataset.signatureId) return true;
+  const existing = personPhotoFocusSession;
+  if (existing && isMusicPhotoFocusCurrent(existing) && existing.personKey === value.person && existing.showId === value.show && existing.albumId === value.album) {
+    const position = existing.entries.findIndex(entry => entry.key === value.photo);
+    if (position < 0) { closeMusicPhotoFocus(existing, true); return true; }
+    if (position !== existing.index) selectMusicPhotoFocusPhoto(position);
+    return true;
+  }
+  if (existing) closeMusicPhotoFocus(existing, false);
+  const context = v3RouteContext, entry = context.entry, key = value.show + "|" + value.album + "|" + value.photo;
+  if (personPhotoFocusRestore?.context === context && personPhotoFocusRestore.entry === entry && personPhotoFocusRestore.key === key)
+    return !personPhotoFocusRestore.pending;
+  const card = [...personDetail.querySelectorAll(".person-show-card")].find(node => node.dataset.personShowId === value.show && node.dataset.personShowAlbumId === value.album);
+  const show = card?._personShowData;
+  const trigger = document.getElementById(value.trigger) || card?.querySelector(".person-show-tagged-thumb");
+  if (!show || !trigger || !card.contains(trigger)) return true;
+  const photos = Array.isArray(show.thumbnails) ? show.thumbnails : [], item = photos[0];
+  if (!item) return true;
+  const state = { context, entry, key, pending: true }; personPhotoFocusRestore = state;
+  openMusicPersonTaggedPhotoLightboxFromThumb(item, getMusicPersonTaggedLightboxPhotos(photos), 0, trigger, {
+    personId: card.dataset.personId, personName: card.dataset.personName, show, history: false, expectedEntry: entry, restoredFocus: value
+  }).finally(() => {
+    state.pending = false;
+    if (personPhotoFocusRestore === state && v3RouteContext === context && context.entry === entry) v3ResumeWake?.();
+  });
+  return false;
+}
+
+function openMusicPersonTaggedPhotoLightbox(photos, photoIndex, trigger, show, analytics = null, options = {}) {
+  const collection = getMusicPersonTaggedLightboxPhotos(photos);
+  if (!collection.length || musicPhotoFocusSession || getRouteFromUrl().name !== "person-detail"
+    || (options.expectedEntry && options.expectedEntry !== v3RouteContext.entry) || (v3RouteContext.pending && options.history !== false)) return;
+  const card = trigger?.closest(".person-show-card"), root = getMusicPersonPhotoFocusRoot();
+  if (!card || !root || !card.contains(trigger)) return;
+  const personKey = personDetail.querySelector("[data-person-signature]")?.dataset.signatureId || "";
+  const token = musicPersonTaggedShowHydrationToken, context = v3RouteContext;
+  const entries = collection.map((photo, index) => {
+    const tile = createMusicPersonTaggedLightboxTile(photo, index, show), key = getMusicPersonTaggedPhotoIdentity(photo);
+    return { photo, tile, key, sources: [getMusicPersonMatchedPhotoLightboxUrl(photo), getMusicPersonMatchedPhotoUrl(photo)],
+      alt: getMusicPeopleText(photo.caption || photo.Caption) || "Person archive photograph",
+      preview: () => index === photoIndex ? trigger.querySelector("img") : null };
+  });
+  let index = Math.max(0, Math.min(Number(photoIndex) || 0, entries.length - 1));
+  const restored = options.restoredFocus;
+  if (restored) {
+    const found = entries.findIndex(entry => entry.key === restored.photo);
+    if (found < 0) {
+      let status = card.querySelector("[data-person-gallery-status]");
+      if (!status) { status = document.createElement("p"); status.dataset.personGalleryStatus = ""; status.setAttribute("role", "status"); card.append(status); }
+      status.textContent = "The saved photograph is unavailable in this collection."; return;
+    }
+    index = found;
+  }
+  const sourceGeometry = restored?.geometry;
+  const geometryResult = sourceGeometry ? applyMusicPersonSourceGeometry(sourceGeometry, personKey) : { status: "missing", applied: 0 };
+  personDetail.querySelectorAll(".person-legacy-show").forEach(group => { if (group._personLegacyExpansion) settleMusicPersonLegacyExpansion(group); });
+  if (options.history !== false && !pushShellLocalDrilldown("music-person-focus")) return;
+  const sourceCurrent = s => s.context === v3RouteContext && getRouteFromUrl().name === "person-detail"
+    && personDetail.querySelector("[data-person-signature]")?.dataset.signatureId === s.personKey
+    && musicPersonTaggedShowHydrationToken === token && s.trigger.isConnected;
+  const owner = {
+    root, scroller: personDetail, entries, trigger, collectionLabel: "person photographs",
+    state: { personKey, showId: card.dataset.personShowId, albumId: card.dataset.personShowAlbumId, sourceGeometry, sourceGeometryStatus: geometryResult.status },
+    siblings: Array.from(personDetail.children).filter(node => node !== root), current: sourceCurrent, restoreAllowed: sourceCurrent,
+    contains: () => card.isConnected && card.dataset.personShowId === show.showId && card.dataset.personShowAlbumId === show.albumId,
+    selectedKey: s => s.entries[s.index]?.key, select() {},
+    closeLabel: "Return to Legacy", range: collection.length + " person photographs",
+    opened: s => {
+      personPhotoFocusSession = s; personDetail.classList.add("is-person-photo-focus");
+      if (restored) { s.scrollTop = v3Number(restored.top); s.scrollLeft = v3Number(restored.left); }
+      personDetail.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    },
+    closed: (s, restore) => {
+      personDetail.classList.remove("is-person-photo-focus");
+      if (restore) {
+        s.scroller.scrollTo({ top: s.scrollTop, left: s.scrollLeft, behavior: "instant" });
+        if (s.trigger?.isConnected && !s.trigger.closest("[hidden],[inert]")) s.trigger.focus({ preventScroll: true });
+      }
+    },
+    requestClose: () => closeMusicPersonPhotoFocus(),
+    setup: (s, listen) => {
+      const rail = root.querySelector("[data-person-focus-thumbs]"); rail.replaceChildren();
+      entries.forEach((entry, position) => {
+        const button = document.createElement("button"); button.type = "button"; button.dataset.personFocusThumb = String(position);
+        button.setAttribute("aria-label", "View photograph " + (position + 1) + " of " + entries.length);
+        const image = document.createElement("img"); image.alt = ""; applyMusicGalleryImageLoading(image, position);
+        image.src = getMusicPersonMatchedPhotoUrl(entry.photo); protectArchiveImage(image); button.append(image);
+        listen(button, "click", event => selectMusicPhotoFocusPhoto(position, beginArchiveAnalytics(event, "thumbnail")));
+        rail.append(button);
+      });
+      if (restored) rail.scrollLeft = v3Number(restored.rail);
+      root.querySelector("[data-person-focus-info]").open = !!restored?.info;
+    },
+    render: (s, entry, position) => {
+      const rail = root.querySelector("[data-person-focus-thumbs]");
+      rail.querySelectorAll("button").forEach((button, buttonIndex) => {
+        button.setAttribute("aria-current", String(buttonIndex === position)); button.classList.toggle("is-active", buttonIndex === position);
+      });
+      const active = rail.children[position];
+      if (active) rail.scrollTo({ left: Math.max(0, active.offsetLeft - (rail.clientWidth - active.offsetWidth) / 2), behavior: "instant" });
+      const rows = getMusicPersonPhotoFocusInfo(entry.photo, show), info = root.querySelector("[data-person-focus-info]");
+      const fields = info.querySelector("[data-person-focus-fields]"); fields.replaceChildren();
+      rows.forEach(([label, text]) => { const term = document.createElement("dt"), value = document.createElement("dd"); term.textContent = label; value.textContent = text; fields.append(term, value); });
+      info.hidden = !rows.length;
+    }
   };
-  activeLightboxCustomTiles = lightboxPhotos.map((photo, index) => createMusicPersonTaggedLightboxTile(photo, index, show));
-  const targetTile = activeLightboxCustomTiles[safeIndex] || activeLightboxCustomTiles[0] || null;
-  showLightbox(targetTile, { returnContext, analytics });
+  openMusicPhotoFocus(owner, index, analytics);
+  checkpointV3Resume();
 }
 
 function createMusicPersonTaggedThumb(item, options = {}) {
@@ -14704,7 +14967,7 @@ function updateMusicPersonLegacyShowMetadata(retained, fresh) {
 function renderMusicPersonDetail(data) {
   if (!personDetail) return;
   if (data.state !== "ready") {
-    stopMusicPersonIdentityMotion(); delete personDetail.dataset.personIdentity;
+    closeMusicPersonPhotoFocus(false); stopMusicPersonIdentityMotion(); delete personDetail.dataset.personIdentity;
     renderMusicPersonDetailState(data); return;
   }
   const same = personDetail.dataset.personIdentity === data.personId && personDetail.querySelector("[data-person-note]");
@@ -15214,7 +15477,8 @@ function startMusicPersonIdentityMotion() {
   };
   const hero = personDetail.querySelector("[data-person-note]");
   const stages = [["name", 0], ["labels", 120], ["photographs", 260], ["sets", 380], ["shows", 500], ["span", 640]];
-  const restoring = context.navigationCause !== "reload" && (context.snapshot || context.isResume || context.navigationCause === "bfcache");
+  const restoring = (context.snapshot?.ui?.photoFocus?.open === true && context.snapshot.ui.open !== false)
+    || (context.navigationCause !== "reload" && (context.snapshot || context.isResume || context.navigationCause === "bfcache"));
   const fresh = hero?.style && typeof note.animate === "function" && typeof IntersectionObserver === "function"
     && !reducedMotion.matches && !restoring && !musicPersonIdentityRevealVisits.has(entryKey);
   let identityPhase = fresh ? "waiting" : "done", identityElapsed = 0, identityLast = 0, intersectionSeen = false;
@@ -21147,8 +21411,11 @@ function captureMusicResumeState(route) {
         .map(memory => memory.dataset.venueMemoryId).slice(0, 100),
     };
   }
-  if(route.name==='person-detail')return {more:[...personDetail.querySelectorAll('.person-legacy-show')].filter(group=>group._personGalleryState?.revealed).map(group=>group.dataset.personLegacyShow).slice(0,100),connections:[...personDetail.querySelectorAll('details[open][data-person-connection]')].map(node=>node.dataset.personConnection),focus:document.activeElement?.id || '',expanded:[...personDetail.querySelectorAll('.person-show-card.is-expanded')]
+  if(route.name==='person-detail'){
+    const ui={more:[...personDetail.querySelectorAll('.person-legacy-show')].filter(group=>group._personGalleryState?.revealed).map(group=>group.dataset.personLegacyShow).slice(0,100),connections:[...personDetail.querySelectorAll('details[open][data-person-connection]')].map(node=>node.dataset.personConnection),photoFocus:captureMusicPersonPhotoFocusState(),focus:personPhotoFocusSession?.trigger?.id || document.activeElement?.id || '',expanded:[...personDetail.querySelectorAll('.person-show-card.is-expanded')]
     .map(card=>card.dataset.personShowId+'|'+card.dataset.personShowAlbumId).slice(0,100)};
+    return fitMusicPersonSourceGeometrySnapshot(ui);
+  }
   if(route.name==='show-detail'){
     const card=showDetail.querySelector('.show-set-carousel-slide.is-active .show-set-card');
     return {albumRoute:card?.dataset.showAlbumRoute || '',billBand:card?.dataset.bandId || ''};
@@ -21282,6 +21549,11 @@ function restoreMusicResumeState(route,ui) {
           else if (!shown.has(group.dataset.personLegacyShow)) { state.revealed = false; renderMusicPersonLegacyPreview(group); }
           if (state.request) return false;
         }
+      }
+      if (typeof ui.open === "boolean" || ui.photoFocus) {
+        const open = typeof ui.open === "boolean" ? ui.open : !!ui.photoFocus?.open;
+        if (!restoreMusicPersonPhotoFocusHistory(open, ui)) return false;
+        if (open) return true;
       }
       const focus = document.getElementById(v3Text(ui.focus));
       if (focus && personDetail.contains(focus)) {

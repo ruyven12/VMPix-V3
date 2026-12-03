@@ -35116,37 +35116,37 @@ button.hall-crusades-archive-crystal:focus-visible {
   height:100%;min-height:0;grid-template-rows:minmax(0,1fr);align-content:stretch;background:rgba(5,8,22,.88);
 }
 .set-dossier-viewport .set-gallery-screen.is-set-focus > :not(.set-focus) { display:none !important; }
-.set-dossier-viewport .set-focus {
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus {
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.5rem;
   height:100%;min-width:0;min-height:0;
 }
-.set-dossier-viewport .set-focus[hidden] { display:none; }
-.set-dossier-viewport .set-focus-toolbar { display:flex;justify-content:flex-end;min-width:0; }
-.set-dossier-viewport .set-focus button {
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus[hidden] { display:none; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-toolbar { display:flex;justify-content:flex-end;min-width:0; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus button {
   display:grid;place-items:center;min-width:44px;min-height:44px;padding:.45rem .75rem;
   border:1px solid rgba(176,163,255,.5);border-radius:2px;
   color:#e4eaff;background:rgba(28,33,65,.65);font:inherit;font-size:.72rem;
   cursor:pointer;touch-action:manipulation;
 }
-.set-dossier-viewport .set-focus button:disabled { opacity:.4;cursor:default; }
-.set-dossier-viewport .set-focus :is(button,.set-focus-stage):focus-visible { outline:2px solid #c2baff;outline-offset:-2px; }
-.set-dossier-viewport .set-focus-stage { position:relative;min-width:0;min-height:0;touch-action:pan-y pinch-zoom; }
-.set-dossier-viewport .set-focus-image { position:absolute;inset:0; }
-.set-dossier-viewport .set-focus-image img { display:block;width:100%;height:100%;object-fit:contain; }
-.set-dossier-viewport .set-focus-status {
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus button:disabled { opacity:.4;cursor:default; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus :is(button,.set-focus-stage):focus-visible { outline:2px solid #c2baff;outline-offset:-2px; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-stage { position:relative;min-width:0;min-height:0;touch-action:pan-y pinch-zoom; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-image { position:absolute;inset:0; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-image img { display:block;width:100%;height:100%;object-fit:contain; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-status {
   position:absolute;bottom:.5rem;left:5%;right:5%;margin:0;padding:.4rem;
   color:#e4eaff;background:rgba(5,8,22,.86);font-size:.75rem;text-align:center;pointer-events:none;
 }
-.set-dossier-viewport .set-focus-status:empty { display:none; }
-.set-dossier-viewport .set-focus-controls { display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.5rem;align-items:center; }
-.set-dossier-viewport .set-focus-controls button { padding:0;font-size:1.8rem;line-height:1; }
-.set-dossier-viewport .set-focus-counts { display:grid;gap:.25rem;text-align:center;font-size:.8rem;line-height:1.3; }
-.set-dossier-viewport [data-set-focus-range] { color:#b6c2df;font-size:.64rem;overflow-wrap:anywhere; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-status:empty { display:none; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-controls { display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.5rem;align-items:center; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-controls button { padding:0;font-size:1.8rem;line-height:1; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-counts { display:grid;gap:.25rem;text-align:center;font-size:.8rem;line-height:1.3; }
+:is(.set-dossier-viewport, .person-detail-screen) [data-set-focus-range] { color:#b6c2df;font-size:.64rem;overflow-wrap:anywhere; }
 @media(max-height:500px) and (min-width:600px) {
-  .set-dossier-viewport .set-focus { grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto; }
-  .set-dossier-viewport .set-focus-stage { grid-area:1 / 1 / 2 / 3; }
-  .set-dossier-viewport .set-focus-controls { grid-area:2 / 1; }
-  .set-dossier-viewport .set-focus-toolbar { grid-area:2 / 2; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus { grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus-stage { grid-area:1 / 1 / 2 / 3; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus-controls { grid-area:2 / 1; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus-toolbar { grid-area:2 / 2; }
 }
 
 /* S13E.2: fixed local metadata readout above the unchanged Shell Engine Bar. */
@@ -35204,16 +35204,16 @@ button.hall-crusades-archive-crystal:focus-visible {
 .set-dossier-viewport .set-featured-photo-open {
   max-height:min(46rem,max(8rem,calc(var(--app-viewport-height,100svh) - var(--set-readout-edge) - 68px - max(3.6rem,env(safe-area-inset-top)) - 1rem - clamp(1rem,2.5vw,1.5rem) - clamp(4.5rem,18vw,6rem) - 6rem)));
 }
-.set-dossier-viewport .set-focus {
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus {
   grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;gap:.375rem;
 }
-.set-dossier-viewport .set-focus-stage { grid-area:1 / 1; }
-.set-dossier-viewport .set-focus-controls { grid-area:2 / 1; }
-.set-dossier-viewport .set-focus-toolbar { grid-area:3 / 1; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-stage { grid-area:1 / 1; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-controls { grid-area:2 / 1; }
+:is(.set-dossier-viewport, .person-detail-screen) .set-focus-toolbar { grid-area:3 / 1; }
 @media(min-width:700px) {
-  .set-dossier-viewport .set-focus { grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto; }
-  .set-dossier-viewport .set-focus-stage { grid-area:1 / 1 / 2 / 3; }
-  .set-dossier-viewport .set-focus-toolbar { grid-area:2 / 2; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus { grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus-stage { grid-area:1 / 1 / 2 / 3; }
+  :is(.set-dossier-viewport, .person-detail-screen) .set-focus-toolbar { grid-area:2 / 2; }
 }
 
 
@@ -35848,3 +35848,46 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
 .person-detail-screen .person-show-more-status { margin: 0; color: #d4bedc; text-align: center; line-height: 1.5; }
 .person-detail-screen .person-show-more[hidden], .person-detail-screen .person-show-more-status[hidden],
 .person-detail-screen .person-legacy-show .person-show-card[hidden] { display: none; }
+
+
+/* Person adapter of the shared Focus component; the Melody viewport stays local. */
+.person-detail-screen.is-person-photo-focus { grid-template-rows: minmax(0, 1fr); gap: 0; overflow: hidden; }
+.person-detail-screen.is-person-photo-focus > :not([data-person-photo-focus]) { display: none !important; }
+.person-detail-screen .person-photo-focus {
+  position: relative; width: 100%; height: 100%; min-height: 0;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto;
+}
+.person-detail-screen .person-photo-focus .set-focus-stage { grid-area: 1 / 1; }
+.person-detail-screen .person-photo-focus .set-focus-controls { grid-area: 3 / 1; }
+.person-detail-screen .person-photo-focus .set-focus-toolbar { grid-area: 4 / 1; gap: .5rem; align-items: center; }
+.person-detail-screen .person-photo-focus button,
+.person-detail-screen .person-photo-focus-info summary {
+  color: #e1c596; border-color: rgba(225,197,150,.5); background: rgba(9,6,15,.65);
+}
+.person-detail-screen .person-photo-focus :is(button,summary,.set-focus-stage):focus-visible { outline-color: #e3b7f0; }
+.person-detail-screen .person-photo-focus-thumbs {
+  grid-area: 2 / 1; display: flex; gap: .4rem; min-width: 0; overflow-x: auto; overflow-y: hidden;
+  padding: .2rem; scrollbar-width: thin; scrollbar-color: #b997c6 transparent; touch-action: pan-x pinch-zoom;
+}
+.person-detail-screen .person-photo-focus-thumbs button { flex: 0 0 56px; min-width: 56px; height: 48px; padding: 1px; }
+.person-detail-screen .person-photo-focus-thumbs img { display: block; width: 100%; height: 44px; object-fit: cover; }
+.person-detail-screen .person-photo-focus-thumbs button.is-active { border: 2px solid #e3b7f0; }
+.person-detail-screen .person-photo-focus-info summary {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; padding: .45rem .75rem;
+  border: 1px solid rgba(225,197,150,.5); border-radius: 2px; font-size: .72rem; cursor: pointer;
+}
+.person-detail-screen .person-photo-focus-info[hidden] { display: none; }
+.person-detail-screen .person-photo-focus-info dl {
+  position: absolute; z-index: 3; bottom: 3.5rem; left: .5rem; right: .5rem; max-height: 50%; overflow: auto;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .75rem; margin: 0; padding: .85rem;
+  border: 1px solid rgba(225,197,150,.35); background: rgba(9,6,15,.96); color: #e9d9ef; text-align: left;
+}
+.person-detail-screen .person-photo-focus-info :is(dt,dd) { margin: 0; font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.person-detail-screen .person-photo-focus-info dt { color: #e1c596; }
+@media (min-width: 700px) {
+  .person-detail-screen .person-photo-focus { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto auto; }
+  .person-detail-screen .person-photo-focus .set-focus-stage { grid-area: 1 / 1 / 2 / 3; }
+  .person-detail-screen .person-photo-focus-thumbs { grid-area: 2 / 1 / 3 / 3; }
+  .person-detail-screen .person-photo-focus .set-focus-controls { grid-area: 3 / 1; }
+  .person-detail-screen .person-photo-focus .set-focus-toolbar { grid-area: 3 / 2; }
+}

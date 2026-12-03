@@ -523,7 +523,7 @@ function legacyFixture() {
   document.activeElement = document.body;
   const ctx = vm.createContext({ document, Map, Set, Number, Array, Promise, v3RouteContext: { entry: 'fixture' },
     fetch() { throw Error("Unexpected direct network request"); },
-    musicPersonIdentityMotion: null, reducedMotion: { matches: false },
+    musicPersonIdentityMotion: null, personPhotoFocusSession: null, captureMusicPersonPhotoFocusState: () => null, fitMusicPersonSourceGeometrySnapshot: ui => ui, closeMusicPersonPhotoFocus() {}, reducedMotion: { matches: false },
     musicPersonTaggedShowHydrationToken: 7, musicPersonTaggedShowHydrationCache: new Map(),
     getRouteFromUrl: () => ({ name: 'person-detail', personId: '1' }),
     isMusicPersonTaggedShowHydrationCurrent: () => true, isLightboxVisible: () => false,
@@ -937,6 +937,9 @@ test('same-entry metadata renders keep the Identity phase; fresh entries and rel
   assert.equal(f.hero.dataset.personIdentityReveal, undefined);
   f.ctx.v3RouteContext = { entry: 'reload', navigationCause: 'reload', snapshot: {}, isResume: true, skipEntryAnimation: true }; f.start();
   assert.equal(f.hero.dataset.personIdentityReveal, 'revealing', 'refresh does not inherit the Shell skip flag');
+  f.ctx.v3RouteContext = { entry: 'focus-reload', navigationCause: 'reload', snapshot: { ui: { open: true, photoFocus: { open: true } } }, isResume: true };
+  f.start(); assert.equal(f.hero.dataset.personIdentityReveal, undefined, 'reload of an open Person Focus child restores its source immediately');
+  assert.equal(f.alpha('name'), 1); assert.equal(f.alpha('span'), 1);
   f.ctx.musicPersonIdentityMotion.dispose();
 });
 test('Identity pauses while hidden, settles on Signature scroll-away, and cleans staging on disposal', () => {

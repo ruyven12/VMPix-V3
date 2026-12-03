@@ -540,7 +540,8 @@ function handleSetDossierHistory(event) {
 // A base entry is annotated only on an explicit opening; boot never pushes history.
 function getShellLocalDrilldownKind(route = getRouteFromUrl()) {
   return route.name === "music-shows" ? "synchronicity-drawer"
-    : route.name === "wrestling-person-detail" ? "person-event-archive" : "";
+    : route.name === "wrestling-person-detail" ? "person-event-archive"
+    : route.name === "person-detail" ? "music-person-focus" : "";
 }
 function getShellLocalDrilldown(state = history.state, route = getRouteFromUrl()) {
   const local = state?.localDrilldown, kind = getShellLocalDrilldownKind(route);
@@ -551,7 +552,7 @@ function getShellLocalDrilldown(state = history.state, route = getRouteFromUrl()
   return local;
 }
 function captureShellLocalDrilldownUI(route) {
-  const ui = route.name === "music-shows" ? captureMusicResumeState(route) : captureWrestlingResumeState(route);
+  const ui = ["music-shows", "person-detail"].includes(route.name) ? captureMusicResumeState(route) : captureWrestlingResumeState(route);
   // A native Back can arrive before the passive scroll checkpoint runs.
   if (route.name === "music-shows") {
     const content = document.querySelector('[data-synchronicity-archive-content]');
@@ -569,6 +570,7 @@ function rememberShellLocalDrilldownUI(context, ui) {
 function adoptShellLocalDrilldownEntry(entry) {
   v3RouteContext.entry = entry;
   v3EntriesRenderedInDocument.add(entry);
+  if (v3RouteContext.route.name === "person-detail") adoptMusicPersonPhotoFocusEntry(entry);
   if (v3RouteContext.route.name === "music-shows") {
     if (synchronicityArchiveDrawer) synchronicityArchiveDrawer.entry = entry;
     if (synchronicityMemoriesSession) synchronicityMemoriesSession.entry = entry;
@@ -625,6 +627,7 @@ function handleShellLocalDrilldownHistory(event) {
     if (v3RouteContext !== context) return;
     const ready = route.name === "music-shows"
       ? synchronicityArchiveDrawer?.restoreLocalHistory?.(local.open, ui)
+      : route.name === "person-detail" ? restoreMusicPersonPhotoFocusHistory(local.open, ui)
       : restoreWrestlingPersonArchiveHistory(local.open, ui);
     if (ready) { context.pending = false; cancelV3ResumeRestore(); checkpointV3Resume(); }
   };
