@@ -13614,6 +13614,59 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   .zhento-rhythm-entry { display: none; }
 }
 
+/* Harmony-only Veil. Existing Pillar entry phases and keyframes stay intact. */
+.zhento-ethereal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+  isolation: isolate;
+}
+.zhento-ethereal-veil > span { position: absolute; display: block; pointer-events: none; opacity: 0; }
+.zhento-ethereal-veil__light {
+  inset: -25%;
+  background: radial-gradient(ellipse at 50% 44%, rgb(245 247 255 / .8), rgb(var(--veil-origin) / .55) 18%, rgb(var(--veil-origin) / .12) 43%, transparent 67%);
+  transform-origin: 50% 44%;
+}
+.zhento-ethereal-veil__cover,
+.zhento-ethereal-veil__destination { inset: 0; }
+.zhento-ethereal-veil__cover {
+  background: radial-gradient(ellipse at 50% 44%, #f2edff 0%, rgb(var(--veil-origin)) 52%, #302347 100%);
+}
+.zhento-ethereal-veil__destination {
+  background: radial-gradient(ellipse at 50% 44%, #e9fffa 0%, rgb(var(--veil-destination)) 52%, #183b42 100%);
+}
+.zhento-ethereal-veil__flow,
+.zhento-ethereal-veil__echo {
+  left: 50%;
+  top: 44%;
+  width: max(150vw, 150dvh);
+  height: max(110vw, 110dvh);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse, transparent 36%, rgb(var(--veil-origin) / .12) 44%, rgb(243 242 255 / .7) 47%, rgb(var(--veil-origin) / .5) 49%, transparent 55%),
+    radial-gradient(ellipse at 40% 54%, transparent 36%, rgb(var(--veil-destination) / .35) 42%, transparent 49%);
+  transform-origin: center;
+}
+.zhento-ethereal-veil__echo {
+  width: max(130vw, 130dvh);
+  height: max(170vw, 170dvh);
+  background: radial-gradient(ellipse, transparent 35%, rgb(var(--veil-destination) / .12) 43%, rgb(235 255 252 / .5) 46%, rgb(var(--veil-destination) / .4) 48%, transparent 54%);
+}
+/* Veil stages never enter the existing emitter convergence phases. */
+.site-shell[data-zhento-veil] :is(.portfolio-engine-left-core, .portfolio-engine-reactor) {
+  animation: none !important;
+  transform: none !important;
+}
+.site-shell[data-zhento-veil][data-zhento-rhythm-entry="veil-revealing"] :is(.portfolio-engine-panel, .engine-lightning-overlay) { opacity: 1 !important; }
+/* Only release the already-mounted Harmony interface underneath dissipation. */
+.site-shell[data-zhento-veil][data-zhento-rhythm-entry="veil-revealing"] :is([data-harmony-arrival], [data-harmony-sigil], [data-music-venues-index]) { opacity: 1 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .zhento-ethereal-veil { display: none; }
+}
+
 /* BACK withdraws without changing its emitter footprint or duplicating the Engine. */
 .site-shell[data-band-record-opening]:not([data-band-record-opening="settled"]) :is(.prototype-engine-return-control__text,.engine-emitter-energy--left),
 .site-shell[data-band-record-opening]:not([data-band-record-opening="settled"]) .prototype-engine-return-control::before {

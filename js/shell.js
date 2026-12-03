@@ -6063,6 +6063,110 @@ function syncZhentoPillarStat() {
   if (stat.textContent !== text) stat.textContent = text;
 }
 
+// Harmony opts into the Veil; other Pillars retain their approved entry.
+const ZHENTO_VEIL_TIMING = Object.freeze({
+  recognition: 260, manifestation: 640, illumination: 900, settlement: 200, dissipation: 1000,
+  deadline: 8000, layoutDeadline: 1200,
+});
+const ZHENTO_VEIL_PROFILES = Object.freeze({
+  venues: Object.freeze({ origin: "142 108 255", destination: "91 216 204",
+    artwork: "/assets/media/background/zhento-harmony.png", surface: "[data-harmony-arrival]" }),
+});
+
+function startZhentoEtherealVeil(entry, profile, promote) {
+  const timing = ZHENTO_VEIL_TIMING;
+  const current = () => zhentoRhythmEntry === entry
+    && getRouteFromUrl().name === (entry.promoted ? entry.routeName : "music");
+  const stage = name => { shell.dataset.zhentoRhythmEntry = `veil-${name}`; };
+  const layer = document.createElement("div");
+  layer.className = "zhento-ethereal-veil";
+  layer.setAttribute("aria-hidden", "true");
+  layer.style.setProperty("--veil-origin", profile.origin);
+  layer.style.setProperty("--veil-destination", profile.destination);
+  layer.innerHTML = '<span class="zhento-ethereal-veil__light"></span><span class="zhento-ethereal-veil__cover"></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__flow"></span><span class="zhento-ethereal-veil__echo"></span>';
+  entry.layer = layer;
+  shell.dataset.zhentoVeil = "true";
+  shell.append(layer);
+  stage("recognition");
+  const [light, cover, destination, flow, echo] = layer.children;
+  const play = (node, frames, duration, options = {}) => {
+    const animation = node.animate(frames, { duration, easing: "ease-in-out", fill: "both", ...options });
+    entry.retirements.push(animation);
+    animation.finished.catch(() => {});
+    return animation.finished;
+  };
+  // Match the destination CSS background, not an API/data loading clock.
+  const artwork = new Image();
+  artwork.src = profile.artwork;
+  let releaseArtwork;
+  const artworkReady = Promise.race([
+    artwork.decode().then(() => artwork.naturalWidth > 0, () => false),
+    new Promise(resolve => { releaseArtwork = resolve; }),
+  ]);
+  entry.veilCleanup = () => { releaseArtwork(false); delete shell.dataset.zhentoVeil; };
+  const fail = () => {
+    if (!current()) return;
+    try {
+      // A failed mounted surface must never be exposed by the timeout.
+      if (entry.promoted) {
+        entry.promoting = true;
+        navigateToRoute(routePaths.music, { replaceHistory: true });
+      }
+    } finally { entry.promoting = false; cancelZhentoRhythmEntry(); }
+  };
+  entry.timers.push(setTimeout(fail, timing.deadline));
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const run = async () => {
+    await play(light, [{ opacity: 0, transform: "scale(.28)" }, { opacity: .32, transform: "scale(.48)" }], timing.recognition);
+    if (!current()) return;
+    stage("manifestation");
+    const flowDuration = timing.manifestation + timing.illumination + timing.settlement + timing.dissipation;
+    void play(flow, [
+      { opacity: 0, transform: "translate(-50%, -50%) rotate(-28deg) scale(.32)" },
+      { opacity: .7, offset: .3 }, { opacity: .5, offset: .7 },
+      { opacity: 0, transform: "translate(-50%, -50%) rotate(16deg) scale(1.5)" },
+    ], flowDuration);
+    void play(echo, [
+      { opacity: 0, transform: "translate(-50%, -50%) rotate(38deg) scale(.24)" },
+      { opacity: .5, offset: .35 }, { opacity: .4, offset: .75 },
+      { opacity: 0, transform: "translate(-50%, -50%) rotate(-12deg) scale(1.7)" },
+    ], flowDuration);
+    await play(light, [{ opacity: .32, transform: "scale(.48)" }, { opacity: .8, transform: "scale(1.1)" }], timing.manifestation);
+    if (!current()) return;
+    stage("illumination");
+    await play(cover, [{ opacity: 0 }, { opacity: .12, offset: .25 }, { opacity: .6, offset: .7 }, { opacity: 1 }], timing.illumination);
+    if (!current()) return;
+    // A fully opaque, inset-zero layer is painted before any routing work.
+    stage("covered");
+    cover.style.opacity = "1";
+    const ready = await artworkReady;
+    if (!current()) return;
+    if (!ready) { fail(); return; }
+    await frame();
+    if (!current()) return;
+    promote();
+    if (!current()) return;
+    const layoutDeadline = performance.now() + timing.layoutDeadline;
+    let settled = false;
+    do {
+      // Preserve the existing two-frame destination layout settlement.
+      await frame(); await frame();
+      if (!current()) return;
+      const surface = document.querySelector(profile.surface);
+      const rect = surface?.getBoundingClientRect();
+      settled = Boolean(surface && !surface.hidden && rect?.width > 0 && rect.height > 0
+        && musicNexusShell.getAttribute("aria-hidden") !== "true");
+    } while (!settled && performance.now() < layoutDeadline);
+    if (!settled) { fail(); return; }
+    await play(destination, [{ opacity: 0 }, { opacity: 1 }], timing.settlement);
+    if (!current()) return;
+    stage("revealing");
+    await play(layer, [{ opacity: 1 }, { opacity: .85, offset: .25 }, { opacity: 0 }], timing.dissipation);
+    if (current()) cancelZhentoRhythmEntry();
+  };
+  void run().catch(() => { if (current()) fail(); });
+}
+
 // Both Music pillars share the approved Rhythm entry; the route owns the destination DOM.
 let zhentoRhythmEntry = null;
 function cancelZhentoRhythmEntry() {
@@ -6072,6 +6176,7 @@ function cancelZhentoRhythmEntry() {
   entry.timers.forEach(window.clearTimeout);
   entry.retirements.forEach((animation) => animation.cancel());
   entry.layer?.remove();
+  entry.veilCleanup?.();
   shell.removeAttribute("data-zhento-rhythm-entry");
   shell.inert = entry.wasInert;
   for (const key of ["impact-x", "impact-y", "left-x", "left-y", "right-x", "right-y"]) {
@@ -6122,6 +6227,11 @@ function startZhentoRhythmEntry() {
   else if (destination === "bands") requestMusicBandsIndexData();
   if (reducedMotion.matches) {
     try { promote(); } finally { cancelZhentoRhythmEntry(); }
+    return;
+  }
+  const veilProfile = ZHENTO_VEIL_PROFILES[destination];
+  if (veilProfile) {
+    startZhentoEtherealVeil(entry, veilProfile, promote);
     return;
   }
   const engineRect = engine.getBoundingClientRect();
