@@ -35841,6 +35841,10 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
   justify-self: center; min-height: 44px; padding: .5rem 1rem; border: 1px solid rgba(225,197,150,.24);
   border-radius: .45rem; background: rgba(9,6,15,.82); color: #e1c596; font: inherit; cursor: pointer;
 }
+.person-detail-screen [data-person-legacy-reveal="heading"],
+.person-detail-screen [data-person-legacy-reveal="photo"] { opacity: var(--person-legacy-opacity, 0); }
+.person-detail-screen [data-person-legacy-reveal="summary"] > :is(.person-legacy-show-title, .person-legacy-show-links) { opacity: var(--person-legacy-opacity, 0); }
+.person-detail-screen [data-person-legacy-expansion] { overflow: hidden; }
 .person-detail-screen .person-show-more-status { margin: 0; color: #d4bedc; text-align: center; line-height: 1.5; }
 .person-detail-screen .person-show-more[hidden], .person-detail-screen .person-show-more-status[hidden],
 .person-detail-screen .person-legacy-show .person-show-card[hidden] { display: none; }

@@ -262,7 +262,7 @@ function motionFixture(options = {}) {
     cancelAnimationFrame: id => frames.delete(id),
     advanceMusicPeopleSignatureShimmer() {},
   });
-  load(ctx, 'createMusicPersonResonanceReveal'); load(ctx, 'startMusicPersonIdentityMotion');
+  load(ctx, 'createMusicPersonLegacyReveal'); load(ctx, 'createMusicPersonResonanceReveal'); load(ctx, 'startMusicPersonIdentityMotion');
   return { ctx, document, heading, hero, frames, attributes, animations, values,
     alpha: stage => Number(values.get('--person-identity-' + stage) ?? 1),
     hide(value) { hidden = value; mutation(); }, boot(value) { booting = value; mutation?.(); },
@@ -504,9 +504,11 @@ function legacyFixture() {
       closest(selector) { for (let item = this; item; item = item.parentElement) if (matches(item, selector)) return item; return null; },
       contains(target) { return target === this || this.children.some(item => item && typeof item === 'object' && item.contains(target)); },
       setAttribute(name, value) { this.attributes[name] = value; },
+      removeAttribute(name) { delete this.attributes[name]; if (name.startsWith('data-')) delete this.dataset[name.slice(5).replace(/-([a-z])/g, (_, char) => char.toUpperCase())]; },
       getAttribute(name) { return name === 'href' ? this.href : this.attributes[name] ?? null; },
       hasAttribute(name) { return name === 'href' ? !!this.href : name in this.attributes; },
       addEventListener(name, handler) { this.events[name] = handler; },
+      removeEventListener(name, handler) { if (this.events[name] === handler) delete this.events[name]; },
       focus() { document.activeElement = this; }
     };
     value.classList = { contains: name => value.className.split(/\s+/).includes(name), toggle(name, enabled) {
@@ -521,6 +523,7 @@ function legacyFixture() {
   document.activeElement = document.body;
   const ctx = vm.createContext({ document, Map, Set, Number, Array, Promise, v3RouteContext: { entry: 'fixture' },
     fetch() { throw Error("Unexpected direct network request"); },
+    musicPersonIdentityMotion: null, reducedMotion: { matches: false },
     musicPersonTaggedShowHydrationToken: 7, musicPersonTaggedShowHydrationCache: new Map(),
     getRouteFromUrl: () => ({ name: 'person-detail', personId: '1' }),
     isMusicPersonTaggedShowHydrationCurrent: () => true, isLightboxVisible: () => false,
@@ -904,11 +907,11 @@ test('Identity direct-entry staging waits for owned visibility and reveals the a
   assert.equal(f.alpha('span'), 1); assert.equal(f.animations.length, 0);
   f.ctx.musicPersonIdentityMotion.dispose();
 });
-test('Identity waits for the unchanged selected Signature flight while Legacy retains its 320ms fade', async () => {
+test('Identity waits for the unchanged selected Signature flight before downstream section reveals', async () => {
   const f = motionFixture({ reveal: true });
   f.ctx.musicPersonSelection = { id: '1', rect: { left: 5, top: 10, width: 48, height: 48 }, at: 100 };
   f.start();
-  assert.deepEqual(f.animations.map(animation => animation.target), ['signature', 'legacy']);
+  assert.deepEqual(f.animations.map(animation => animation.target), ['signature']);
   assert(f.animations.every(animation => animation.timing.duration === 320));
   assert.equal(f.animations[0].timing.easing, 'cubic-bezier(.2,.7,.2,1)');
   f.frame(250); assert.equal(f.alpha('name'), 0);
@@ -1143,6 +1146,17 @@ test('selected-flight completion wakes visible Resonance after an early Signatur
   assert.equal(f.frames.size, 1, 'completion schedules one bounded owner frame');
   f.frame(440); assert.equal(advances, 1);
   f.ctx.musicPersonIdentityMotion.dispose();
+  const g = motionFixture({ reveal: true }); let legacyOwner, precedingBottom = 200;
+  const query = g.ctx.personDetail.querySelector;
+  g.ctx.personDetail.querySelector = selector => selector === '[data-person-resonance]' ? { hidden: false, getBoundingClientRect: () => ({ bottom: precedingBottom }) } : query(selector);
+  g.ctx.personDetail.getBoundingClientRect = () => ({ top: 100 });
+  g.ctx.createMusicPersonResonanceReveal = () => ({ active: () => false, done: () => false, sync() {}, advance() {}, refresh() {}, dispose() {} });
+  g.ctx.createMusicPersonLegacyReveal = (_key, owner) => { legacyOwner = owner; return { active: () => false, sync() {}, advance() {}, refresh() {}, dispose() {} }; };
+  g.start(); g.intersect(false);
+  assert.equal(legacyOwner.ready(), false);
+  precedingBottom = 50;
+  assert.equal(legacyOwner.ready(), true, 'jumping past unseen Resonance cannot deadlock visible Legacy');
+  g.ctx.musicPersonIdentityMotion.dispose();
 });
 
 
@@ -1185,4 +1199,233 @@ test('served logo assets survive canonical enrichment and same-URL replacement w
   assert.equal(f.section.dataset.personResonanceReveal, undefined);
   assert.equal(f.section.querySelector('.person-resonance-pulse'), null);
   f.controller.dispose();
+});
+
+
+function legacyMotionFixture(options = {}) {
+  const f = legacyFixture(); let now = 100, ready = false, owned = true, intersection, wakeCount = 0;
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const decorate = (node, box = rect(0, 0, 100, 50)) => {
+    node.values = new Map(); node.style = { setProperty: (key, value) => node.values.set(key, value), removeProperty: key => node.values.delete(key) };
+    node.box = box; node.getBoundingClientRect = () => node.box;
+    return node;
+  };
+  decorate(f.root, rect(0, 0, 400, 600));
+  const thumb = f.ctx.createMusicPersonTaggedThumb;
+  f.ctx.createMusicPersonTaggedThumb = (photo, data) => {
+    const node = decorate(thumb(photo, data)), index = Number(photo.image_key.replace(/\D/g, '')) - 1;
+    node.box = rect(index % 2 * 170, index < 4 ? 220 + Math.floor(index / 2) * 100 : 720 + Math.floor((index - 4) / 2) * 100, 150, 85);
+    const image = decorate(f.node('img')); image.src = 'https://fixture.invalid/' + photo.image_key + '.jpg';
+    image.complete = !(options.pending || []).includes(index); image.naturalWidth = image.complete && !(options.failed || []).includes(index) ? 150 : 0;
+    node.append(image); return node;
+  };
+  const section = decorate(f.node('section')); section.dataset.personLegacy = '';
+  const heading = decorate(f.node('h4'), rect(0, options.headingTop ?? 30, 400, 30));
+  section.append(heading); f.root.replaceChildren(section);
+  const groups = Array.from({ length: options.shows ?? 1 }, (_, index) => {
+    const row = f.show('A' + index, photoKeys(options.photos ?? 8)); row.showId = 'S' + (index + 1);
+    const group = f.ctx.createMusicPersonLegacyShowGroup([row], 'Person'); section.append(group);
+    const button = group.querySelector('[data-person-show-gallery-toggle]');
+    decorate(group, rect(0, 100 + index * (options.showStep ?? 700), 400, 500));
+    decorate(button, rect(0, 100 + index * (options.showStep ?? 700), 400, 85));
+    f.ctx.setMusicPersonLegacyShowExpanded(group, true);
+    if (options.clipHeight !== undefined) {
+      const panel = group.querySelector('[data-person-show-gallery-panel]'); panel.dataset.personLegacyExpansion = '';
+      panel.getBoundingClientRect = () => rect(0, 220, 400, options.clipHeight);
+    }
+    return group;
+  });
+  let observer;
+  Object.assign(f.ctx, { personDetail: f.root, musicPersonLegacyRevealVisits: new Map(),
+    performance: { now: () => now }, reducedMotion: { matches: false },
+    IntersectionObserver: class { constructor(callback) { intersection = callback; observer = this; } observe() {} unobserve() {} disconnect() {} }
+  });
+  load(f.ctx, 'createMusicPersonLegacyReveal'); load(f.ctx, 'settleMusicPersonLegacyExpansion');
+  const controller = f.ctx.createMusicPersonLegacyReveal('entry|1', { owns: () => owned, ready: () => ready,
+    immediate: !!options.immediate, wake: () => { wakeCount++; } });
+  f.ctx.musicPersonIdentityMotion = { legacyRefresh: values => controller.refresh(values) };
+  return { ...f, section, heading, groups, controller, decorate, rect,
+    ready(value = true) { ready = value; controller.sync(); }, owned(value) { owned = value; controller.sync(); },
+    advance(value) { now = value; controller.advance(value); },
+    intersect(node, visible) { intersection([{ target: node, isIntersecting: visible }]); },
+    alpha: node => Number(node.values.get('--person-legacy-opacity') ?? 1),
+    wakeCount: () => wakeCount, clipHeight(value) { options.clipHeight = value; controller.refresh(); }
+  };
+}
+test('Legacy heading and visible Show summaries wait for predecessors then use ordered bounded cohorts', () => {
+  const f = legacyMotionFixture({ shows: 2, showStep: 180 });
+  assert.equal(f.heading.dataset.personLegacyReveal, 'heading'); assert.equal(f.controller.active(), false);
+  f.advance(1000); assert.equal(f.alpha(f.heading), 0);
+  f.ready(); f.advance(1000); f.advance(1140);
+  assert(Math.abs(f.alpha(f.heading) - .5) < 1e-9); assert.equal(f.alpha(f.groups[0]), 0);
+  f.advance(1280); f.advance(1420);
+  assert.equal(f.alpha(f.heading), 1); assert(f.alpha(f.groups[0]) > f.alpha(f.groups[1]));
+  f.advance(1660); assert.equal(f.alpha(f.groups[0]), 1); assert.equal(f.alpha(f.groups[1]), 1);
+  f.controller.dispose();
+});
+test('Legacy jump past an unseen heading reveals the later visible Show without stranding it', () => {
+  const f = legacyMotionFixture({ shows: 2, headingTop: -200 });
+  f.groups[0].querySelector('[data-person-show-gallery-toggle]').box.top = -150;
+  f.groups[0].querySelector('[data-person-show-gallery-toggle]').box.bottom = -65;
+  f.groups[1].querySelector('[data-person-show-gallery-toggle]').box = f.rect(0, 100, 400, 85);
+  f.controller.refresh(); f.ready(); f.advance(100); f.advance(350); f.advance(380);
+  assert.equal(f.alpha(f.heading), 1); assert.equal(f.alpha(f.groups[1]), 1);
+  f.controller.dispose();
+});
+test('Legacy first-four photos require loaded visible assets and use80ms cohort spacing; More preserves existing paint', async () => {
+  const f = legacyMotionFixture({ pending: [2, 3] }), group = f.groups[0];
+  f.ready(); for (const time of [100, 350, 380, 630, 660, 800]) f.advance(time);
+  let photos = group.querySelectorAll('.person-show-tagged-thumb');
+  assert.equal(photos.length, 4); assert(f.alpha(photos[0]) > f.alpha(photos[1]));
+  assert.equal(f.alpha(photos[2]), 0); assert.equal(f.alpha(photos[3]), 0);
+  for (const time of [1050, 1300]) f.advance(time);
+  assert.equal(f.alpha(photos[0]), 1); assert.equal(f.alpha(photos[1]), 1);
+  const pending = photos[2].querySelector('img'); pending.complete = true; pending.naturalWidth = 150; pending.events.load();
+  f.advance(1300); f.advance(1440); assert(f.alpha(photos[2]) > 0);
+  group.querySelector('[data-person-show-more]').focus();
+  await f.ctx.showMoreMusicPersonLegacyPhotos(group);
+  photos = group.querySelectorAll('.person-show-tagged-thumb'); assert.equal(photos.length, 8);
+  assert.equal(f.alpha(photos[0]), 1); assert.equal(f.alpha(photos[4]), 0, 'new offscreen photos wait');
+  photos[4].box = f.rect(0, 450, 150, 85); f.intersect(photos[4], true);
+  f.advance(1500); f.advance(1640); assert(f.alpha(photos[4]) > 0);
+  f.controller.dispose();
+  const clipped = legacyMotionFixture({ clipHeight: 0 }); clipped.ready();
+  for (const time of [100, 350, 380, 630, 660, 800]) clipped.advance(time);
+  const hiddenPhoto = clipped.groups[0].querySelector('.person-show-tagged-thumb');
+  assert.equal(clipped.alpha(hiddenPhoto), 0, 'a viewport-inside photo cannot advance through a zero-height gallery clip');
+  clipped.clipHeight(50); clipped.intersect(hiddenPhoto, true); clipped.advance(800); clipped.advance(940);
+  assert(clipped.alpha(hiddenPhoto) > 0); clipped.controller.dispose();
+});
+test('Legacy same-key pending image replacement pauses current photo phase until its own load', () => {
+  const f = legacyMotionFixture(), group = f.groups[0];
+  f.ready(); for (const time of [100, 350, 380, 630, 660, 800]) f.advance(time);
+  const old = group.querySelector('.person-show-tagged-thumb'), before = f.alpha(old);
+  const next = f.ctx.createMusicPersonTaggedThumb(old.photo, old.options);
+  next._personLegacyPhotoKey = old._personLegacyPhotoKey; next.dataset.personLegacyPhotoKey = old.dataset.personLegacyPhotoKey;
+  const image = next.querySelector('img'); image.complete = false; image.naturalWidth = 0; old.replaceWith(next);
+  f.controller.refresh(); f.advance(1050); f.advance(1300);
+  assert.equal(f.alpha(next), before); assert.equal(typeof image.events.load, 'function');
+  image.complete = true; image.naturalWidth = 150; image.events.load(); f.advance(1300); f.advance(1440);
+  assert(f.alpha(next) > before); f.controller.dispose();
+});
+test('explicit Legacy interaction bypasses passive predecessors without changing their clock and errors expose existing alt', () => {
+  const f = legacyMotionFixture({ pending: [0] }), group = f.groups[0];
+  f.controller.refresh({ interactShow: 'S1' }); f.advance(100); f.advance(240);
+  assert.equal(f.alpha(f.heading), 1); assert.equal(f.alpha(group), 1);
+  const photos = group.querySelectorAll('.person-show-tagged-thumb');
+  assert(f.alpha(photos[1]) > 0); assert.equal(f.alpha(photos[0]), 0);
+  const image = photos[0].querySelector('img'), src = image.src; image.events.error();
+  assert.equal(f.alpha(photos[0]), 1); assert.equal(image.src, src);
+  f.controller.dispose();
+  const cached = legacyMotionFixture({ failed: [0] });
+  const fallback = cached.groups[0].querySelector('.person-show-tagged-thumb'), failed = fallback.querySelector('img');
+  assert.equal(failed.complete, true); assert.equal(failed.naturalWidth, 0);
+  assert.equal(cached.alpha(fallback), 1, 'already-complete failed image exposes existing alt without another error event');
+  assert.equal(failed.src, 'https://fixture.invalid/p1.jpg'); cached.controller.dispose();
+});
+test('Legacy collapse freezes a partly revealed photo until hidden; reduced/restore/dispose settle safely', async () => {
+  const f = legacyMotionFixture(), group = f.groups[0];
+  f.ready(); for (const time of [100, 350, 380, 630, 660, 800]) f.advance(time);
+  const photo = group.querySelector('.person-show-tagged-thumb'), before = f.alpha(photo);
+  group._personLegacyExpansion = { expanded: false };
+  f.intersect(photo, false); assert.equal(f.alpha(photo), before);
+  group._personLegacyExpansion = null; f.controller.refresh({ closedShow: 'S1' }); assert.equal(f.alpha(photo), 1);
+  f.ctx.reducedMotion.matches = true; f.controller.sync(); assert.equal(f.alpha(group), 1);
+  const image = photo.querySelector('img'); f.controller.dispose(); assert.equal(image.events.load, undefined);
+  const restored = legacyMotionFixture({ immediate: true }); assert.equal(restored.alpha(restored.heading), 1); restored.controller.dispose();
+  const pending = legacyMotionFixture({ pending: [0, 1, 2, 3] }), unseen = pending.groups[0];
+  pending.controller.refresh({ interactShow: 'S1' });
+  unseen.querySelector('[data-person-show-more]').focus(); await pending.ctx.showMoreMusicPersonLegacyPhotos(unseen);
+  let photos = unseen.querySelectorAll('.person-show-tagged-thumb');
+  pending.controller.refresh({ closedShow: 'S1' });
+  assert.equal(photos.length, 8); assert(photos.every(node => pending.alpha(node) === 0), 'unloaded first4 and unseen More are not marked served on quick collapse');
+  const delayed = photos[0].querySelector('img'); delayed.complete = true; delayed.naturalWidth = 150; delayed.events.load();
+  pending.advance(100); pending.advance(240); assert(pending.alpha(photos[0]) > 0 && pending.alpha(photos[0]) < 1);
+  photos[4].box = pending.rect(0, 450, 150, 85); pending.intersect(photos[4], true);
+  pending.advance(300); pending.advance(440); assert(pending.alpha(photos[4]) > 0);
+  pending.controller.dispose();
+});
+function expansionFixture() {
+  const f = legacyFixture(), group = f.ctx.createMusicPersonLegacyShowGroup([f.show('A', photoKeys(4))], 'Person'); f.root.append(group);
+  const panel = group.querySelector('[data-person-show-gallery-panel]'), animations = [], resize = [];
+  let height = 0, opacity = 0;
+  Object.assign(f.ctx, { personDetail: f.root, reducedMotion: { matches: false }, getComputedStyle: () => ({ opacity: String(opacity) }),
+    IntersectionObserver: class {}, ResizeObserver: class { constructor(callback) { this.callback = callback; this.nodes = []; resize.push(this); } observe(node) { this.nodes.push(node); } disconnect() {} } });
+  panel.getBoundingClientRect = () => ({ height }); panel.scrollHeight = 360;
+  panel.animate = (frames, timing) => {
+    let resolve; const animation = { frames, timing, playState: 'running', finished: new Promise(done => { resolve = done; }),
+      cancel() { this.playState = 'idle'; }, finish() { this.playState = 'finished'; resolve(); } };
+    animations.push(animation); return animation;
+  };
+  load(f.ctx, 'settleMusicPersonLegacyExpansion'); load(f.ctx, 'retargetMusicPersonLegacyExpansion');
+  return { ...f, group, panel, animations, resize, paint(h, alpha) { height = h; opacity = alpha; } };
+}
+test('Legacy user expansion reverses from current height and same-target enrichment preserves it; restore is immediate', async () => {
+  const f = expansionFixture(), event = { type: 'click' };
+  f.ctx.setMusicPersonLegacyShowExpanded(f.group, true, event);
+  const first = f.group._personLegacyExpansion; assert.equal(first.animation.timing.duration, 260);
+  assert.equal(first.animation.frames[1].height, '360px'); assert.equal(f.panel.hidden, false);
+  f.ctx.setMusicPersonLegacyShowExpanded(f.group, true); assert.equal(f.group._personLegacyExpansion, first);
+  f.paint(120, .4); f.ctx.setMusicPersonLegacyShowExpanded(f.group, false, event);
+  const second = f.group._personLegacyExpansion;
+  assert.equal(first.animation.playState, 'idle'); assert.equal(second.animation.frames[0].height, '120px');
+  assert.equal(f.panel.hidden, false); assert.equal(f.panel.hasAttribute('inert'), true);
+  second.animation.finish(); await Promise.resolve(); assert.equal(f.panel.hidden, true);
+  f.ctx.setMusicPersonLegacyShowExpanded(f.group, true, event);
+  f.ctx.setMusicPersonLegacyShowExpanded(f.group, true, null, { immediate: true });
+  assert.equal(f.group._personLegacyExpansion, null); assert.equal(f.panel.hidden, false);
+  assert.equal(f.root.scrollTop, 125);
+});
+test('Legacy More/resize retargets current height without replaying panel opacity and ignores stale completions', async () => {
+  const f = expansionFixture(); f.ctx.setMusicPersonLegacyShowExpanded(f.group, true, { type: 'click' });
+  const first = f.group._personLegacyExpansion.animation; f.paint(140, .65); f.panel.scrollHeight = 600;
+  f.ctx.retargetMusicPersonLegacyExpansion(f.group);
+  const current = f.group._personLegacyExpansion.animation;
+  assert.equal(current.frames[0].height, '140px'); assert.equal(current.frames[0].opacity, .65); assert.equal(current.frames[1].height, '600px');
+  first.finish(); await Promise.resolve(); assert.equal(f.group._personLegacyExpansion.animation, current);
+  assert(f.resize[0].nodes.every(node => node.className.includes('person-show-card')), 'animated panel itself is never observed');
+  f.paint(180, .8); f.panel.scrollHeight = 700; f.resize[0].callback();
+  assert.equal(f.group._personLegacyExpansion.animation.frames[0].height, '180px');
+  assert.equal(f.group._personLegacyExpansion.animation.frames[1].height, '700px');
+  f.ctx.setMusicPersonLegacyShowExpanded(f.group, false, null, { immediate: true }); assert.equal(f.panel.hidden, true);
+});
+test('Legacy no-observer and reduced expansion fallbacks remain static', () => {
+  for (const mode of ['reduced', 'noIO']) {
+    const f = expansionFixture(); if (mode === 'reduced') f.ctx.reducedMotion.matches = true; else f.ctx.IntersectionObserver = undefined;
+    f.ctx.setMusicPersonLegacyShowExpanded(f.group, true, { type: 'click' });
+    assert.equal(f.animations.length, 0); assert.equal(f.panel.hidden, false);
+    f.ctx.setMusicPersonLegacyShowExpanded(f.group, false, { type: 'click' }); assert.equal(f.panel.hidden, true);
+  }
+});
+
+
+test('sequential Legacy image load callbacks share one80ms visible-ready queue before the next frame', () => {
+  const f = legacyMotionFixture({ pending: [0, 1, 2, 3] }), group = f.groups[0];
+  f.controller.refresh({ interactShow: 'S1' });
+  const photos = group.querySelectorAll('.person-show-tagged-thumb');
+  photos.forEach(photo => { const image = photo.querySelector('img'); image.complete = true; image.naturalWidth = 150; image.events.load(); });
+  f.advance(100); f.advance(240);
+  assert(Math.abs(f.alpha(photos[0]) - .5) < 1e-9);
+  assert(f.alpha(photos[1]) > 0 && f.alpha(photos[1]) < f.alpha(photos[0]));
+  assert.equal(f.alpha(photos[2]), 0); assert.equal(f.alpha(photos[3]), 0);
+  f.advance(320); assert(f.alpha(photos[2]) > 0); assert.equal(f.alpha(photos[3]), 0);
+  f.controller.dispose();
+});
+test('Legacy-only load and intersection wake keeps the queued RAF and active Identity/Resonance clocks untouched', () => {
+  const f = motionFixture({ reveal: true }); let legacyOwner, resonanceSyncs = 0;
+  f.ctx.createMusicPersonLegacyReveal = (_key, owner) => {
+    legacyOwner = owner; return { active: () => false, sync() {}, advance() {}, refresh() {}, dispose() {} };
+  };
+  f.ctx.createMusicPersonResonanceReveal = () => ({
+    active: () => true, done: () => false, sync() { resonanceSyncs++; }, advance() {}, refresh() {}, dispose() {}
+  });
+  f.start(); f.frame(100); f.frame(280);
+  const before = f.alpha('name'), frameIds = [...f.frames.keys()], syncs = resonanceSyncs;
+  f.time(300); legacyOwner.wake(); legacyOwner.wake();
+  assert.deepEqual([...f.frames.keys()], frameIds);
+  assert.equal(resonanceSyncs, syncs);
+  f.frame(400);
+  assert(f.alpha('name') > before, 'the full elapsed Identity interval is retained');
+  assert(Math.abs(f.alpha('labels') - .5) < 1e-9);
+  f.ctx.musicPersonIdentityMotion.dispose();
 });
