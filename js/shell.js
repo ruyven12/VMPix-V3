@@ -6083,7 +6083,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   layer.setAttribute("aria-hidden", "true");
   layer.style.setProperty("--veil-origin", profile.origin);
   layer.style.setProperty("--veil-destination", profile.destination);
-  // Open, asymmetric curves lead out of the vanishing point; no closed scan rings.
+  // Open curves leave the same crossing point in different directions and at different depths.
   const strands = [
     "M452 444 C392 402 453 328 306 258 S15 182 -180 -120",
     "M478 438 C528 346 632 370 736 238 S1012 126 1180 -80",
@@ -6091,21 +6091,36 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     "M492 466 C594 500 556 670 760 765 S970 966 1160 1160",
     "M443 454 C340 382 298 526 180 442 S-27 409 -160 620",
     "M508 448 C630 386 679 486 806 402 S1040 437 1190 280",
+    "M468 438 C411 334 490 247 399 138 S278 -45 326 -190",
+    "M486 441 C563 408 561 280 691 215 S884 16 924 -180",
+    "M452 460 C364 528 268 472 141 582 S-7 742 -190 750",
+    "M479 475 C540 577 437 677 541 808 S641 1059 680 1190",
+    "M449 448 C353 419 311 313 155 328 S-55 80 -180 155",
+    "M499 464 C620 438 676 592 842 626 S1061 684 1190 810",
   ];
+  // Keep H2.2's three perspective flights; more strands do not require more compositor planes.
   const planes = [
-    { name: "far", paths: [0, 1, 2, 3], opacity: .46, width: 1.2, pace: 1.18, dash: .66,
+    { name: "far", paths: [0, 1, 2, 3, 6, 7, 9, 10], opacity: .46, width: 1.2, pace: 1.18,
       from: "translate3d(0, 0, -1080px) rotate(-5deg)",
-      exit: "translate3d(-1%, 1%, 260px) rotate(1deg)", tail: -.72 },
-    { name: "middle", paths: [0, 1, 2, 3, 4, 5], opacity: .72, width: 1.7, pace: 1, dash: .52,
+      exit: "translate3d(-1%, 1%, 260px) rotate(1deg)" },
+    { name: "middle", paths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], opacity: .72, width: 1.7, pace: 1,
       from: "translate3d(-1%, 1%, -720px) rotate(4deg)",
-      exit: "translate3d(2%, -1%, 520px) rotate(-2deg)", tail: -.9 },
-    { name: "near", paths: [0, 2, 3, 5], opacity: .86, width: 2.2, pace: .88, dash: .38,
+      exit: "translate3d(2%, -1%, 520px) rotate(-2deg)" },
+    { name: "near", paths: [0, 2, 3, 5, 6, 8, 9, 11], opacity: .86, width: 2.2, pace: .88,
       from: "translate3d(1%, 1%, -360px) rotate(-6deg)",
-      exit: "translate3d(-2%, -2%, 650px) rotate(3deg)", tail: -1.05 },
+      exit: "translate3d(-2%, -2%, 650px) rotate(3deg)" },
   ];
 
-  const planeMarkup = planes.map(plane => {
+  const planeMarkup = planes.map((plane, planeIndex) => {
     const gradient = `zhento-veil-${plane.name}`;
+    plane.streams = plane.paths.map((path, order) => ({
+      path,
+      length: [.38, .52, .66, .44, .6, .72][(path + planeIndex * 2) % 6],
+      width: Number((plane.width * [.74, 1.1, .9, 1.22, .82][(order + planeIndex) % 5]).toFixed(2)),
+      ribbon: 11 + (path * 5 + planeIndex * 3) % 20,
+      departure: (order * 151 + planeIndex * 103 + (path % 3) * 41) % 1440,
+      period: Math.round([1820, 2130, 1970, 2280, 1640, 2070][(order + planeIndex * 2) % 6] * plane.pace),
+    }));
     return `<svg class="zhento-ethereal-veil__plane" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false" aria-hidden="true">
       <defs><linearGradient id="${gradient}" x1="0" y1="1" x2="1" y2="0">
         <stop offset="0" stop-color="currentColor" stop-opacity=".05"/>
@@ -6114,10 +6129,13 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         <stop offset=".7" stop-color="currentColor" stop-opacity=".7"/>
         <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
       </linearGradient></defs>
-      ${plane.paths.map((index, order) => `<path class="zhento-ethereal-veil__ribbon" d="${strands[index]}" pathLength="1" stroke-width="${22 + order * 7}"/>
-        <path d="${strands[index]}" pathLength="1" stroke="url(#${gradient})" stroke-width="${plane.width}"/>`).join("")}
+      ${plane.streams.map(stream => `<g class="zhento-ethereal-veil__strand" stroke-dasharray="${stream.length} 2">
+        <path class="zhento-ethereal-veil__ribbon" d="${strands[stream.path]}" pathLength="1" stroke-width="${stream.ribbon}"/>
+        <path d="${strands[stream.path]}" pathLength="1" stroke="url(#${gradient})" stroke-width="${stream.width}"/>
+      </g>`).join("")}
     </svg>`;
   }).join("");
+
   const crossingSpan = Math.ceil(2 * Math.hypot(window.innerWidth * .53, window.innerHeight * .55));
   layer.style.setProperty("--veil-crossing-span", `${crossingSpan}px`);
   layer.innerHTML = '<span class="zhento-ethereal-veil__cover"></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__light"></span>'
@@ -6169,12 +6187,23 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     const flightDuration = ingress + timing.settlement + timing.dissipation;
     planes.forEach((plane, index) => {
       const node = depth.children[index];
-      // A single, non-repeating segment runs away from the crossing point along each curve.
-      // Perspective and travel have different speeds per plane; lateral drift stays restrained.
+      // Only the three parent planes transform. Each fixed curve carries a light segment
+      // from just behind its origin to beyond its end, invisible at either cycle boundary.
       fly(node, [
-        { transform: plane.from, strokeDashoffset: String(plane.dash) },
-        { transform: plane.exit, strokeDashoffset: String(plane.tail) },
+        { transform: plane.from },
+        { transform: plane.exit },
       ], { duration: flightDuration * plane.pace, easing: "cubic-bezier(.24,.06,.62,1)" });
+      const streams = node.querySelectorAll(".zhento-ethereal-veil__strand");
+      plane.streams.forEach((stream, streamIndex) => fly(streams[streamIndex], [
+        { strokeDashoffset: String(stream.length + .015), opacity: 0 },
+        { opacity: 1, offset: .085 },
+        { opacity: 1, offset: .86 },
+        { strokeDashoffset: "-1.04", opacity: 0 },
+      ], {
+        duration: stream.period, delay: stream.departure, iterations: Infinity,
+        easing: "cubic-bezier(.3,.04,.6,1)",
+      }));
+
       // Linear time keeps manifestation in the same first frames as the 150ms source departure.
       fly(node, [
         { opacity: .025, color: origin },

@@ -13678,9 +13678,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   transform-origin: 47% 45%;
   will-change: transform, opacity;
 }
-/* A gap longer than each path prevents wrapping or a second pulse during the one-way passage. */
-.zhento-ethereal-veil__plane path { stroke-dasharray: .72 2; }
-.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .1; }
+/* Hidden cycle boundaries overlap across the field; no per-strand transforms or filters. */
+.zhento-ethereal-veil__strand { opacity: 0; }
+.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .07; }
 
 /* Veil stages never enter the existing emitter convergence phases. */
 .site-shell[data-zhento-veil] :is(.portfolio-engine-left-core, .portfolio-engine-reactor) {
