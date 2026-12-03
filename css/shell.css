@@ -13680,16 +13680,26 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   width: 124%;
   height: 124%;
   overflow: visible;
-  fill: none;
-  stroke-linecap: round;
-  color: rgb(var(--veil-origin));
   opacity: 0;
   transform-origin: 47% 45%;
   will-change: transform, opacity;
 }
-/* Hidden cycle boundaries overlap across the field; no per-strand transforms or filters. */
-.zhento-ethereal-veil__strand { opacity: 0; }
-.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .055; }
+/* Bounded static curves move as cached layers; no animated SVG paint properties. */
+.zhento-ethereal-veil__strand {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.zhento-ethereal-veil__strand svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  fill: none;
+  stroke-linecap: round;
+}
+.zhento-ethereal-veil__ribbon { opacity: .055; }
 
 /* Veil stages never enter the existing emitter convergence phases. */
 .site-shell[data-zhento-veil] :is(.portfolio-engine-left-core, .portfolio-engine-reactor) {

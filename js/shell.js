@@ -6102,7 +6102,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     "M460 474 C420 559 482 651 360 803 S244 1025 132 1190",
     "M505 459 C599 530 746 471 883 536 S1087 501 1190 557",
   ];
-  // Keep H2.2's three perspective flights; more strands do not require more compositor planes.
+  // Keep the three approved perspective flights; strand transport stays inside each depth.
   const planes = [
     { name: "far", paths: [0, 1, 2, 3, 4, 6, 7, 9, 10, 12, 14, 15], opacity: .46, width: 1.2, pace: 1.18,
       from: "translate3d(0, 0, -1080px) rotate(-5deg)",
@@ -6115,29 +6115,65 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       exit: "translate3d(-2%, -2%, 650px) rotate(3deg)" },
   ];
 
+  // Crop a fixed piece of each existing cubic once, using its control hull for tight bounds.
+  // No live dash, path, color or layout updates are needed to transport a strand.
+  const splitCurve = (points, t) => {
+    const mix = (a, b) => a.map((value, axis) => value + (b[axis] - value) * t);
+    const a = mix(points[0], points[1]), b = mix(points[1], points[2]), c = mix(points[2], points[3]);
+    const d = mix(a, b), e = mix(b, c), f = mix(d, e);
+    return [[points[0], a, d, f], [f, e, c, points[3]]];
+  };
+  const planeWidth = window.innerWidth * 1.24, planeHeight = window.innerHeight * 1.24;
   const planeMarkup = planes.map((plane, planeIndex) => {
-    const gradient = `zhento-veil-${plane.name}`;
-    plane.streams = plane.paths.map((path, order) => ({
-      path,
-      length: [.38, .52, .66, .44, .6, .72][(path + planeIndex * 2) % 6],
-      width: Number((plane.width * [.74, 1.1, .9, 1.22, .82][(order + planeIndex) % 5]).toFixed(2)),
-      ribbon: 11 + (path * 5 + planeIndex * 3) % 20,
-      departure: (order * 151 + planeIndex * 103 + (path % 3) * 41) % 1440,
-      period: Math.round([1820, 2130, 1970, 2280, 1640, 2070][(order + planeIndex * 2) % 6] * plane.pace),
-    }));
-    return `<svg class="zhento-ethereal-veil__plane" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false" aria-hidden="true">
-      <defs><linearGradient id="${gradient}" x1="0" y1="1" x2="1" y2="0">
-        <stop offset="0" stop-color="currentColor" stop-opacity=".05"/>
-        <stop offset=".3" stop-color="currentColor" stop-opacity=".6"/>
-        <stop offset=".53" stop-color="#ebf7ff" stop-opacity=".85"/>
-        <stop offset=".7" stop-color="currentColor" stop-opacity=".7"/>
-        <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
-      </linearGradient></defs>
-      ${plane.streams.map(stream => `<g class="zhento-ethereal-veil__strand" stroke-dasharray="${stream.length} 2">
-        ${plane.name === "far" ? "" : `<path class="zhento-ethereal-veil__ribbon" d="${strands[stream.path]}" pathLength="1" stroke-width="${stream.ribbon}"/>`}
-        <path d="${strands[stream.path]}" pathLength="1" stroke="url(#${gradient})" stroke-width="${stream.width}"/>
-      </g>`).join("")}
-    </svg>`;
+    plane.streams = plane.paths.map((path, order) => {
+      const length = [.38, .52, .66, .44, .6, .72][(path + planeIndex * 2) % 6];
+      const values = strands[path].match(/-?\d+/g).map(Number);
+      const cubic = Array.from({ length: 4 }, (_, index) => values.slice(index * 2, index * 2 + 2));
+      const points = splitCurve(splitCurve(cubic, .08)[1], (.62 + length * .5 - .08) / .92)[0];
+      const ribbon = plane.name === "far" ? 0 : 11 + (path * 5 + planeIndex * 3) % 20;
+      const pad = Math.max(4, ribbon / 2 + 2);
+      const x = Math.min(...points.map(point => point[0])) - pad;
+      const y = Math.min(...points.map(point => point[1])) - pad;
+      const width = Math.max(...points.map(point => point[0])) + pad - x;
+      const height = Math.max(...points.map(point => point[1])) + pad - y;
+      const rayX = (points[3][0] - 470) * planeWidth / 1000;
+      const rayY = (points[3][1] - 450) * planeHeight / 1000;
+      const rayLength = Math.hypot(rayX, rayY);
+      const unitX = rayX / rayLength, unitY = rayY / rayLength;
+      const edge = Math.min(window.innerWidth * .7 / Math.max(.001, Math.abs(unitX)),
+        window.innerHeight * .7 / Math.max(.001, Math.abs(unitY)));
+      // Even the far plane at its smallest projection clears the viewport before fading.
+      const projection = [800 / 1880, 800 / 1520, 800 / 1160][planeIndex];
+      const escape = (edge + Math.hypot(width * planeWidth, height * planeHeight) / 1000 * 1.5) / projection;
+      const point = value => value.map(coordinate => coordinate.toFixed(2)).join(" ");
+      return {
+        path, x, y, width, height, ribbon,
+        d: `M${point(points[0])} C${points.slice(1).map(point).join(" ")}`,
+        first: points[0], last: points[3],
+        stroke: Number((plane.width * [.74, 1.1, .9, 1.22, .82][(order + planeIndex) % 5]).toFixed(2)),
+        endX: unitX * escape, endY: unitY * escape,
+        departure: (order * 151 + planeIndex * 103 + (path % 3) * 41) % 1440,
+        period: Math.round([1820, 2130, 1970, 2280, 1640, 2070][(order + planeIndex * 2) % 6] * plane.pace),
+      };
+    });
+    return `<div class="zhento-ethereal-veil__plane">
+      ${plane.streams.map((stream, index) => {
+        const gradient = `zhento-veil-${plane.name}-${index}`;
+        return `<span class="zhento-ethereal-veil__strand" style="left:${stream.x / 10}%;top:${stream.y / 10}%;width:${stream.width / 10}%;height:${stream.height / 10}%;transform-origin:${(470 - stream.x) / stream.width * 100}% ${(450 - stream.y) / stream.height * 100}%">
+          <svg viewBox="${stream.x} ${stream.y} ${stream.width} ${stream.height}" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+            <defs><linearGradient id="${gradient}" gradientUnits="userSpaceOnUse" x1="${stream.first[0]}" y1="${stream.first[1]}" x2="${stream.last[0]}" y2="${stream.last[1]}">
+              <stop offset="0" stop-color="rgb(${profile.destination})" stop-opacity=".08"/>
+              <stop offset=".28" stop-color="rgb(${profile.destination})" stop-opacity=".65"/>
+              <stop offset=".53" stop-color="#ebf7ff" stop-opacity=".85"/>
+              <stop offset=".78" stop-color="rgb(${profile.origin})" stop-opacity=".65"/>
+              <stop offset="1" stop-color="rgb(${profile.origin})" stop-opacity=".05"/>
+            </linearGradient></defs>
+            ${stream.ribbon ? `<path class="zhento-ethereal-veil__ribbon" d="${stream.d}" stroke="url(#${gradient})" stroke-width="${stream.ribbon}"/>` : ""}
+            <path d="${stream.d}" stroke="url(#${gradient})" stroke-width="${stream.stroke}"/>
+          </svg>
+        </span>`;
+      }).join("")}
+    </div>`;
   }).join("");
 
   const crossingSpan = Math.ceil(2 * Math.hypot(window.innerWidth * .53, window.innerHeight * .55));
@@ -6181,7 +6217,6 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const run = async () => {
     const ingress = timing.recognition + timing.manifestation + timing.illumination;
-    const origin = `rgb(${profile.origin})`, arrival = `rgb(${profile.destination})`;
     // Visual tracks share one native epoch; phase labels never restart them.
     // Strand travel spans the handoff and reveal, settling naturally if readiness takes longer.
     const epoch = document.timeline.currentTime;
@@ -6191,33 +6226,37 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       return animation;
     };
     const flightDuration = ingress + timing.settlement + timing.dissipation;
+    const strandOffsets = [...new Set([.02, .12, .86, .97,
+      ...Array.from({ length: 17 }, (_, index) => index / 16)])].sort((a, b) => a - b);
     const planeAppearances = [];
     planes.forEach((plane, index) => {
       const node = depth.children[index];
-      // Only the three parent planes transform. Each fixed curve carries a light segment
-      // from just behind its origin to beyond its end, invisible at either cycle boundary.
+      // Preserve the three depth flights. Small cached SVGs travel inside them without repainting.
       fly(node, [
         { transform: plane.from },
         { transform: plane.exit },
       ], { duration: flightDuration * plane.pace, easing: "cubic-bezier(.24,.06,.62,1)" });
       const streams = node.querySelectorAll(".zhento-ethereal-veil__strand");
-      plane.streams.forEach((stream, streamIndex) => fly(streams[streamIndex], [
-        { strokeDashoffset: String(stream.length + .015), opacity: 0 },
-        { opacity: 1, offset: .085 },
-        { opacity: 1, offset: .86 },
-        { strokeDashoffset: "-1.04", opacity: 0 },
-      ], {
+      // Expansion establishes the curve near the crossing; translation then accelerates
+      // beyond the viewport. These native keyframes never rewrite the SVG or restart at handoff.
+      plane.streams.forEach((stream, streamIndex) => fly(streams[streamIndex], strandOffsets.map(offset => {
+        const travel = offset ** 3;
+        const opacity = offset < .12 ? Math.max(0, (offset - .02) / .1)
+          : offset > .86 ? Math.max(0, (.97 - offset) / .11) : 1;
+        return { offset, opacity,
+          transform: `translate3d(${stream.endX * travel}px, ${stream.endY * travel}px, 0) scale(${.12 + 3.38 * offset})` };
+      }), {
         duration: stream.period, delay: stream.departure, iterations: Infinity,
         easing: "cubic-bezier(.3,.04,.6,1)",
       }));
 
       // Linear time keeps manifestation in the same first frames as the 150ms source departure.
       planeAppearances.push(fly(node, [
-        { opacity: .025, color: origin },
-        { opacity: plane.opacity * .3, color: origin, offset: .04 },
+        { opacity: .025 },
+        { opacity: plane.opacity * .3, offset: .04 },
         { opacity: plane.opacity * .8, offset: .32 },
-        { opacity: plane.opacity, color: arrival, offset: .68 },
-        { opacity: plane.opacity, color: arrival },
+        { opacity: plane.opacity, offset: .68 },
+        { opacity: plane.opacity },
       ], { duration: flightDuration, easing: "linear" }));
     });
     // The luminous point grows past the viewport, using the Home entry's expanding-light language.
@@ -6283,7 +6322,6 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       const appearance = getComputedStyle(node);
       const opacity = appearance.opacity;
       node.style.opacity = opacity;
-      node.style.color = appearance.color;
       planeAppearances[index].cancel();
       return opacity;
     });
