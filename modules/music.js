@@ -5718,7 +5718,7 @@ function getMusicVenueEventGroups(venue) {
   const visited = new Set();
   for (const show of getMusicVenueShows(venue)) {
     const showId = getMusicShowIdValue(show);
-    const href = showId ? getMusicShowRouteUrl({ showId }) : "";
+    const href = showId ? getMusicShowRouteUrl(show) : "";
     if (href && visited.has(href)) continue;
     if (href) visited.add(href);
     const date = getMusicVenueArchiveDate(show);
@@ -17266,18 +17266,63 @@ function getMusicShowRouteCode(show) {
   );
 }
 
+function getMusicShowRecordedDateKey(show) {
+  const value = show?.rawDate || show?.date || show?.show_date || show?.eventDate;
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  const short = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$)/);
+  if (!short && !iso) return "";
+  const year = short ? Number(short[3]) + (short[3].length === 2 ? 2000 : 0) : Number(iso[1]);
+  const month = Number(short ? short[1] : iso[2]), day = Number(short ? short[2] : iso[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > days[month - 1]) return "";
+  return String(month).padStart(2, "0") + String(day).padStart(2, "0") + String(year).slice(-2);
+}
+
 function getMusicShowRouteUrl(show) {
-  return `/music/shows/${encodeURIComponent(getMusicShowIdValue(show) || getMusicShowRouteCode(show))}`;
+  if (musicShowsSetsDataState !== "live") return "";
+  const id = getMusicShowIdValue(show), rows = getMusicShowsIndexRows();
+  const matches = rows.filter(row => getMusicShowIdValue(row) === id);
+  if (!id || matches.length !== 1) return "";
+  const key = getMusicShowRecordedDateKey(matches[0]); if (!key) return "";
+  const cohort = rows.filter(row => getMusicShowRecordedDateKey(row) === key);
+  // A hypothetical stable ID shadowing another recorded date must not be guessed.
+  if (rows.some(row => getMusicShowIdValue(row) === key && getMusicShowRecordedDateKey(row) !== key)) return "";
+  return "/music/shows/" + key + (cohort.length > 1 ? "?show=" + encodeURIComponent(id) : "");
+}
+
+function resolveMusicShowRoute(token, selector = null) {
+  const target = String(token || "").trim();
+  const unavailable = status => ({ show: null, canonicalUrl: "", status });
+  if (musicShowsSetsDataState !== "live") return unavailable("pending");
+  if (!target || (selector !== null && (typeof selector !== "string" || !selector.trim()))) return unavailable("unavailable");
+  const rows = getMusicShowsIndexRows(), dates = rows.filter(row => getMusicShowRecordedDateKey(row) === target);
+  const ids = rows.filter(row => getMusicShowIdValue(row) === target);
+  let show = null;
+  if (dates.length) {
+    if (ids.some(row => getMusicShowRecordedDateKey(row) !== target)) return unavailable("ambiguous");
+    if (selector !== null) {
+      const selected = dates.filter(row => getMusicShowIdValue(row) === selector);
+      if (selected.length !== 1) return unavailable("unavailable");
+      show = selected[0];
+    } else {
+      if (dates.length !== 1) return unavailable("ambiguous");
+      show = dates[0];
+    }
+  } else {
+    if (selector !== null || ids.length !== 1) return unavailable(ids.length > 1 ? "ambiguous" : "unavailable");
+    show = ids[0];
+  }
+  const canonicalUrl = getMusicShowRouteUrl(show);
+  return canonicalUrl ? { show, canonicalUrl, status: "resolved" } : unavailable("unavailable");
 }
 
 function findCanonicalMusicShowById(showId) {
-  const target = normalizeSetCode(showId); if (!target || musicShowsSetsDataState !== "live") return null;
-  const rows = getMusicShowsIndexRows(), exact = rows.filter(show => normalizeSetCode(getMusicShowIdValue(show)) === target);
-  if (exact.length) return exact.length === 1 ? exact[0] : null;
-  const aliases = rows.filter(show => [show.setCode, show.slug,
-    getSetCodeFromDateValue(show.rawDate || show.date || show.show_date || show.eventDate)]
-    .some(value => value && normalizeSetCode(value) === target));
-  return aliases.length === 1 ? aliases[0] : null;
+  if (musicShowsSetsDataState !== "live") return null;
+  const id = String(showId || "").trim(), exact = getMusicShowsIndexRows().filter(show => getMusicShowIdValue(show) === id);
+  return exact.length === 1 ? exact[0] : null;
 }
 
 function findMusicShowById(showId) {
@@ -17867,7 +17912,8 @@ function selectMusicShowDetailHook(show, image = null, kind = "") {
   }
 
   const showId = getMusicShowIdValue(show);
-  const showRoute = getMusicShowRouteUrl(showId ? { showId } : show);
+  const showRoute = getMusicShowRouteUrl(show);
+  if (!showRoute) return;
   musicActivityPanel.dataset.selectedShowRoute = showRoute;
   musicShowSelectionPreview = image?.complete && image.naturalWidth > 0 ? { id: showId, image, kind: kind || image.parentElement?.dataset.imageKind || (image.src === show.capturedPoster ? "poster" : "photo"), at: performance.now() } : null;
   navigateToRoute(showRoute, {
@@ -18014,6 +18060,7 @@ function createMusicShowsCard(show) {
   action.type = "button";
   action.textContent = "View Details";
   action.dataset.showDetailRoute = getMusicShowRouteUrl(show);
+  action.disabled = !action.dataset.showDetailRoute;
   action.setAttribute("aria-label", `View Details for ${show.name || "Untitled Show"}`);
   action.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -18312,7 +18359,7 @@ function initSynchronicityArchiveDrawer(viewport) {
     playSelection(view);
   };
   state.selectShow = show => {
-    if (!available() || !state.open || state.motion || state.selectionView) return;
+    if (!available() || !state.open || state.motion || state.selectionView || !getMusicShowRouteUrl(show)) return;
     const session = synchronicityMemoriesSession;
     const origin = document.activeElement;
     state.scrollTop = content.scrollTop;
@@ -18833,6 +18880,7 @@ function prepareSynchronicityMemories() {
     frame.className = "synchronicity-memory";
     frame.setAttribute("aria-label", show.capturedName ? "Show details for " + show.capturedName : "Show details for this performance");
     frame.id = "synchronicity-memory-" + encodeURIComponent(id);
+    frame.disabled = !getMusicShowRouteUrl(show);
     frame.addEventListener("click", () => selectMusicShowDetailHook(show, memory.image, memory.kind));
     frame.inert = Boolean(session.selection);
     frame.dataset.memoryShowId = id;
@@ -19011,7 +19059,7 @@ function createSynchronicityTimeline(rows, allRows) {
         const id = getMusicShowIdValue(show);
         entry.dataset.timelineShowId = id;
         entry.id = "synchronicity-timeline-" + encodeURIComponent(id);
-        entry.disabled = !id || musicShowsSetsDataState !== "live";
+        entry.disabled = !id || musicShowsSetsDataState !== "live" || !getMusicShowRouteUrl(show);
         const thumb = document.createElement("span");
         thumb.className = "synchronicity-timeline-thumb";
         thumb.setAttribute("aria-hidden", "true");
@@ -20994,9 +21042,12 @@ function renderUnusedShowDetailLegacyPreview(show, relationships) {
 
 function showMusicShowDetail(showId, options = {}) {
   const context = v3RouteContext;
-  const routeShowCode = normalizeSetCode(showId);
-  const show = findCanonicalMusicShowById(routeShowCode);
+  const route = getRouteFromUrl(), entry = context.entry;
+  const token = route.showRouteToken || String(showId || ""), selector = route.showSelector ?? null;
+  const resolution = resolveMusicShowRoute(token, selector), show = resolution.show;
+  const routeShowCode = token;
   if (show) {
+    canonicalizeMusicShowRoute(show);
     renderMusicShowDetail(show);
   } else {
     const stateName = !musicShowsSetsLoaded && musicShowsSetsDataState !== "error" && typeof fetch === "function"
@@ -21015,10 +21066,12 @@ function showMusicShowDetail(showId, options = {}) {
   if (!options.skipDataRequest && (!musicShowsSetsLoaded || musicShowsSetsDataState !== "live")) {
     requestMusicShowsSetsData().then(() => {
       const currentRoute = getRouteFromUrl();
-      if (v3RouteContext !== context || currentRoute.name !== "show-detail" || normalizeSetCode(currentRoute.showId) !== routeShowCode) {
+      const expected = resolveMusicShowRoute(token, selector).show;
+      if (v3RouteContext !== context || context.entry !== entry || currentRoute.name !== "show-detail"
+        || (expected && currentRoute.showId !== getMusicShowIdValue(expected))) {
         return;
       }
-      showMusicShowDetail(routeShowCode, { skipDataRequest: true });
+      showMusicShowDetail(currentRoute.showId || currentRoute.showRouteToken, { skipDataRequest: true });
     });
   }
   if (!v3RouteContext.snapshot) document.querySelector("[data-synchronicity-viewport]")?.scrollTo({ top: 0, behavior: "instant" });

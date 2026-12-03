@@ -66,22 +66,23 @@ function identityFixture(rows) {
     normalizeSetCode:value=>String(value||'').trim().toLowerCase(),
     getSetCodeFromDateValue:value=>value==='2024-01-01'?'010124':value==='2023-12-22'?'122223':'',
     getMusicShowAlbumBandId:album=>album.band_id, getBandRouteUrl:id=>'/music/bands/'+id });
-  ['getMusicShowIdValue','getMusicShowRouteCode','getMusicShowRouteUrl','findCanonicalMusicShowById',
+  ['getMusicShowIdValue','getMusicShowRouteCode','getMusicShowRecordedDateKey','getMusicShowRouteUrl','resolveMusicShowRoute','findCanonicalMusicShowById',
     'getSetRouteUrl','getMusicShowAlbumDateFolder','getMusicShowAlbumSetRoute'].forEach(name=>load(ctx,name));return ctx;
 }
 
-test('canonical stable Show IDs outrank same-day aliases, while ambiguous legacy dates never select the first Show',()=>{
+test('recorded-date collisions require their exact Show selector and never select the first Show',()=>{
   const a={show_id:'232',date:'2024-01-01'},b={show_id:'177',date:'2024-01-01'},legacy={show_id:'122223',date:'2023-12-22'};
   const c=identityFixture([a,b,legacy]);
   assert.equal(c.findCanonicalMusicShowById('232'),a);assert.equal(c.findCanonicalMusicShowById('177'),b);
-  assert.equal(c.findCanonicalMusicShowById('010124'),null);assert.equal(c.findCanonicalMusicShowById('122223'),legacy);
-  const single=identityFixture([a]);assert.equal(single.findCanonicalMusicShowById('010124'),a);
+  assert.equal(c.resolveMusicShowRoute('010124').show,null);assert.equal(c.resolveMusicShowRoute('122223').show,legacy);
+  assert.equal(c.getMusicShowRouteUrl(a),'/music/shows/010124?show=232');assert.equal(c.resolveMusicShowRoute('010124','232').show,a);
+  const single=identityFixture([a]);assert.equal(single.resolveMusicShowRoute('010124').show,a);
   c.musicShowsSetsDataState='error';assert.equal(c.findCanonicalMusicShowById('232'),null);
 });
 
-test('canonical Show links use stable ID while the approved Band Set/date-folder route stays unchanged',()=>{
+test('canonical Show links use recorded dates while the approved Band Set/date-folder route stays unchanged',()=>{
   const show={show_id:'concert-fixture',date:'2024-01-01'},c=identityFixture([show]);
-  assert.equal(c.getMusicShowRouteUrl(show),'/music/shows/concert-fixture');
+  assert.equal(c.getMusicShowRouteUrl(show),'/music/shows/010124');assert.equal(c.getMusicShowRouteUrl({showId:'concert-fixture'}),'/music/shows/010124');
   assert.equal(c.getMusicShowRouteCode(show),'010124');
   assert.equal(c.getMusicShowAlbumDateFolder(show,{}),'010124');
   assert.equal(c.getMusicShowAlbumSetRoute(show,{band_id:'brume-live'}),'/music/bands/brume-live/010124');
@@ -126,7 +127,7 @@ test('older local selected snapshots use the same panel with only the origin ret
 test('canonical Show data requests do not mount or scan the floating archive and late requests cannot render a departed route',async()=>{
   let route={name:'show-detail',showId:'232'},resolve;const renders=[],states=[];
   const ctx=vm.createContext({v3RouteContext:{entry:'e1',snapshot:null},normalizeSetCode:String,
-    findCanonicalMusicShowById:()=>null,musicShowsSetsLoaded:false,musicShowsSetsDataState:'idle',fetch(){},
+    resolveMusicShowRoute:()=>({show:null}),canonicalizeMusicShowRoute(){},musicShowsSetsLoaded:false,musicShowsSetsDataState:'idle',fetch(){},
     renderMusicShowDetail:show=>renders.push(show),renderMusicShowDetailState:(...args)=>states.push(args),
     setBandsIndexVisible(){},setPeopleIndexVisible(){},setMusicVenueIndexVisible(){},setMusicActivityPanelVisible(){},setMusicShowDetailVisible(){},setCurrentView(){},
     requestMusicShowsSetsData:()=>new Promise(done=>{resolve=done;}),getRouteFromUrl:()=>route,
@@ -234,7 +235,7 @@ test('canonical Bill tolerates an unresolved/no-Set lineup card whose native fac
 test('intentional Retry Shows renders loading immediately while reusing the same pending request',()=>{
   const d=dom(),host=d.node('article');let request=null,requests=0;
   const ctx=vm.createContext({...d,showDetail:host,v3RouteContext:{entry:'entry1'},musicShowsSetsLoaded:false,musicShowsSetsDataState:'error',
-    normalizeSetCode:String,findCanonicalMusicShowById:()=>null,fetch(){},clearCanonicalMusicShowDetail(){},
+    normalizeSetCode:String,resolveMusicShowRoute:()=>({show:null}),canonicalizeMusicShowRoute(){},fetch(){},clearCanonicalMusicShowDetail(){},
     setBandsIndexVisible(){},setPeopleIndexVisible(){},setMusicVenueIndexVisible(){},setMusicActivityPanelVisible(){},setMusicShowDetailVisible(){},setCurrentView(){},
     getRouteFromUrl:()=>({name:'show-detail',showId:'232'}),
     requestMusicShowsSetsData(){if(request)return request;requests++;ctx.musicShowsSetsDataState='loading';request=new Promise(()=>{});return request;}});
@@ -242,4 +243,72 @@ test('intentional Retry Shows renders loading immediately while reusing the same
   ['renderMusicShowDetailState','showMusicShowDetail'].forEach(name=>load(ctx,name));
   ctx.renderMusicShowDetailState('error','232');host.querySelector('button').events.click();
   assert.equal(host.querySelector('section').dataset.musicShowsState,'loading');assert.equal(requests,1);
+});
+
+
+test('strict recorded Show calendar keys preserve leading zeros and literal date components without photo/timezone inference',()=>{
+  const c=identityFixture([]);
+  for(const [value,key]of [['12/22/23','122223'],['1/2/24','010224'],['02/29/2024','022924'],['2000-02-29','022900'],['2025-01-01T00:15:00+14:00','010125'],['2024-12-31T23:45:00-11:00','123124']])assert.equal(c.getMusicShowRecordedDateKey({rawDate:value}),key,value);
+  for(const value of ['2/29/23','4/31/24','1900-02-29','2024-13-01','2024','2024-01','January 2nd, 2024','not-a-date',{},123])assert.equal(c.getMusicShowRecordedDateKey({date:value}),'');
+  assert.equal(c.getMusicShowRecordedDateKey({photo_date:'1/2/24',matched_photos:[{date_taken:'1/2/24'}]}),'');
+  assert.equal(c.getMusicShowRecordedDateKey({date:'99/99/99',eventDate:'1/2/24'}),'');
+});
+
+test('only colliding dates retain selectors, and malformed, duplicate, cross-date or unknown selectors fail closed',()=>{
+  const a={show_id:'116',date:'8/29/15'},b={show_id:'117',date:'8/29/15'},christmas={show_id:'216',date:'12/22/23'};const c=identityFixture([a,b,christmas]);
+  assert.equal(c.getMusicShowRouteUrl({showId:'216'}),'/music/shows/122223');
+  assert.equal(c.resolveMusicShowRoute('216').canonicalUrl,'/music/shows/122223');
+  assert.equal(c.resolveMusicShowRoute('116').canonicalUrl,'/music/shows/082915?show=116');
+  assert.equal(c.resolveMusicShowRoute('122223','216').canonicalUrl,'/music/shows/122223');
+  for(const selector of ['117','unknown','',[],['216','216']])assert.equal(c.resolveMusicShowRoute('122223',selector).show,null);
+  assert.equal(c.resolveMusicShowRoute('082915').status,'ambiguous');assert.equal(c.resolveMusicShowRoute('082915','216').show,null);
+  const conflict=identityFixture([{show_id:'010124',date:'12/22/23'},{show_id:'232',date:'1/1/24'}]);
+  assert.equal(conflict.resolveMusicShowRoute('010124').show,null);assert.equal(conflict.getMusicShowRouteUrl({showId:'232'}),'');
+  assert.equal(c.getMusicShowRouteUrl({showId:'missing'}),'');assert.equal(identityFixture([{show_id:'1',date:'bad'}]).getMusicShowRouteUrl({showId:'1'}),'');
+});
+
+function dateRouterFixture({live=false,token='216',rows=[{show_id:'216',date:'12/22/23'}]}={}){
+  const c=identityFixture(rows),location={href:'https://archive.test/music/shows/'+token},storage=new Map();let pushes=0,replacements=0;
+  const history={state:{v3EntryId:'same-entry',index:7,origin:'/music/people/1'},replaceState(state,_unused,url){this.state=state;location.href=new URL(url,location.href).href;replacements++;},pushState(){pushes++;}};
+  const router=fs.readFileSync(path.join(__dirname,'../js/router.js'),'utf8');
+  Object.assign(c,{URL,window:{location,history},history,location,routePaths:{home:'/',musicShows:'/music/shows',musicPeople:'/music/people',musicBands:'/music/bands'},
+    checkpointV3Resume(){},getPathWithSearch:()=>new URL(location.href).pathname+new URL(location.href).search,ensureV3EntryId:()=>history.state.v3EntryId,
+    SHELL_HISTORY_INDEX_KEY:'index',shellHistoryIndex:7,getShellHistoryIndex:state=>state.index,V3_RESUME_VERSION:1,v3ResumeSnapshots:new Map(),
+    v3ResumeKey:(entry,url)=>entry+'|'+url,sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}});
+  ['decodeRoutePart','normalizeRoutePath','getRouteFromUrl','replaceRouteUrl','rebaseMusicShowResumeSnapshot','canonicalizeMusicShowRoute'].forEach(name=>load(c,name,router));
+  c.musicShowsSetsDataState=live?'live':'idle';const route=c.getRouteFromUrl();
+  const snapshot={version:1,entry:'same-entry',url:route.canonicalUrl,ui:{billBand:'band-1',focus:'source-control'},scroll:[{key:'shell',top:123,left:0}]};
+  c.v3RouteContext={entry:'same-entry',url:route.canonicalUrl,route,snapshot,pending:true};c.shellRenderedRoute=route;history.state.v3Resume=snapshot;
+  return {c,route,history,storage,location,stats:()=>({pushes,replacements})};
+}
+
+test('cold ID aliases canonicalize by replacement while preserving context/route identity, entry/index/origin and pending resume ownership',()=>{
+  const f=dateRouterFixture(),context=f.c.v3RouteContext,route=f.route,snapshot=context.snapshot;
+  assert.equal(route.canonicalUrl,'/music/shows/216');f.c.musicShowsSetsDataState='live';f.c.canonicalizeMusicShowRoute({show_id:'216'});
+  assert.equal(new URL(f.location.href).pathname,'/music/shows/122223');assert.equal(f.stats().pushes,0);
+  assert.equal(f.c.v3RouteContext,context);assert.equal(context.route,route);assert.equal(context.entry,'same-entry');assert.equal(context.pending,true);
+  assert.equal(f.history.state.index,7);assert.equal(f.history.state.origin,'/music/people/1');assert.equal(context.url,'/music/shows/122223');
+  assert.equal(f.c.shellRenderedRoute.canonicalUrl,'/music/shows/122223');assert.equal(context.snapshot.url,'/music/shows/122223');
+  assert.equal(context.snapshot.ui,snapshot.ui);assert.equal(context.snapshot.scroll,snapshot.scroll);
+  assert.equal(JSON.parse(f.storage.get('same-entry|/music/shows/122223')).ui.focus,'source-control');
+});
+
+test('warm aliases and collision router queries resolve before mount; invalid query cohorts remain unavailable',()=>{
+  const rows=[{show_id:'116',date:'8/29/15'},{show_id:'117',date:'8/29/15'},{show_id:'216',date:'12/22/23'}];
+  const f=dateRouterFixture({live:true,rows});assert.equal(f.route.canonicalUrl,'/music/shows/122223');assert.equal(f.route.showId,'216');
+  const parse=path=>f.c.getRouteFromUrl('https://archive.test'+path);
+  assert.equal(parse('/music/shows/082915?show=117').showId,'117');assert.equal(parse('/music/shows/117').canonicalUrl,'/music/shows/082915?show=117');
+  assert.equal(parse('/music/shows/122223?show=216').canonicalUrl,'/music/shows/122223');
+  for(const path of ['/music/shows/082915','/music/shows/082915?show=216','/music/shows/082915?show=116&show=117','/music/shows/122223?show=216&show=216'])assert.equal(parse(path).showId,'',path);
+  const prior={version:1,entry:'same-entry',url:'/music/shows/216',ui:{billBand:'b'},scroll:[]};
+  const next=f.c.rebaseMusicShowResumeSnapshot(prior,'same-entry','/music/shows/216','/music/shows/122223');assert.equal(next.ui,prior.ui);assert.equal(prior.url,'/music/shows/216');
+  assert.equal(f.c.rebaseMusicShowResumeSnapshot(prior,'other','/music/shows/216','/music/shows/122223'),null);
+});
+
+
+test('canonical rebase does not mutate a departing Show route object owned by another history entry',()=>{
+  const f=dateRouterFixture(),origin={name:'show-detail',showId:'other',canonicalUrl:'/music/shows/010124'};
+  f.c.shellRenderedRoute=origin;f.c.musicShowsSetsDataState='live';f.c.canonicalizeMusicShowRoute({show_id:'216'});
+  assert.equal(origin.showId,'other');assert.equal(origin.canonicalUrl,'/music/shows/010124');
+  assert.equal(f.c.v3RouteContext.route.canonicalUrl,'/music/shows/122223');assert.equal(f.history.state.origin,'/music/people/1');
 });

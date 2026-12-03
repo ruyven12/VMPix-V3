@@ -215,8 +215,12 @@ function getRouteFromUrl(url = window.location.href) {
   if (routePath.startsWith(showDetailPrefix)) {
     const routeParts = routePath.slice(showDetailPrefix.length).split("/");
     if (routeParts.length === 1 && routeParts[0]) {
-      const showId = decodeRoutePart(routeParts[0]);
-      return { name: "show-detail", showId, canonicalUrl: getMusicShowRouteUrl({ showId }) };
+      const showRouteToken = decodeRoutePart(routeParts[0]);
+      const selectors = routeUrl.searchParams.getAll("show"), showSelector = selectors.length > 1 ? selectors : selectors[0] ?? null;
+      const resolution = resolveMusicShowRoute(showRouteToken, showSelector);
+      return { name: "show-detail", showId: resolution.show ? getMusicShowIdValue(resolution.show) : resolution.status === "pending" ? showRouteToken : "",
+        showRouteToken, showSelector, showResolution: resolution.status,
+        canonicalUrl: resolution.canonicalUrl || routePath + routeUrl.search };
     }
   }
 
@@ -362,6 +366,13 @@ function beginV3RouteContext(route,options){
     const cached=v3ResumeSnapshots.get(v3ResumeKey(entry,url)) || snapshot || history.state?.v3Resume;
     if(cached?.version===V3_RESUME_VERSION && cached.entry===entry && cached.url===url && cached.ui && typeof cached.ui==='object' && !Array.isArray(cached.ui))snapshot=cached;
   }
+  if (!snapshot && route.name === "show-detail" && ['reload','back-forward'].includes(cause) && getPathWithSearch() !== url) {
+    const aliasUrl = getPathWithSearch(), key = v3ResumeKey(entry, aliasUrl);
+    try {
+      const raw = sessionStorage.getItem(key), cached = v3ResumeSnapshots.get(key) || (raw && raw.length <= 16000 ? JSON.parse(raw) : null) || history.state?.v3Resume;
+      snapshot = rebaseMusicShowResumeSnapshot(cached, entry, aliasUrl, url);
+    } catch { /* Optional alias snapshot. */ }
+  }
   if (!snapshot && route.name === "set-detail" && ['reload','back-forward'].includes(cause) && history.state?.setDossier?.ui) {
     snapshot = { version: V3_RESUME_VERSION, entry, url, ui: history.state.setDossier.ui, scroll: [] };
   }
@@ -466,6 +477,33 @@ function replaceRouteUrl(url, state = {}, resetEntry = false) {
     window.history.replaceState(routeState, "", targetPath);
   }
   if (v3RouteContext.entry === window.history.state?.v3EntryId) v3RouteContext.url = getRouteFromUrl().canonicalUrl || getPathWithSearch();
+}
+
+function rebaseMusicShowResumeSnapshot(snapshot, entry, fromUrl, toUrl) {
+  return snapshot?.version === V3_RESUME_VERSION && snapshot.entry === entry && snapshot.url === fromUrl
+    && snapshot.ui && typeof snapshot.ui === "object" && !Array.isArray(snapshot.ui)
+    ? { ...snapshot, url: toUrl } : null;
+}
+
+function canonicalizeMusicShowRoute(show) {
+  const context = v3RouteContext, route = getRouteFromUrl(), canonicalUrl = getMusicShowRouteUrl(show);
+  if (!canonicalUrl || route.name !== "show-detail" || route.showId !== getMusicShowIdValue(show)
+    || context.route?.name !== "show-detail" || context.entry !== window.history.state?.v3EntryId) return;
+  const entry = context.entry, previousUrl = context.url, snapshot = context.snapshot;
+  const next = getRouteFromUrl(canonicalUrl);
+  // Keep both the context and its route object alive: the scoped restore closure owns them.
+  if (getPathWithSearch() !== canonicalUrl) replaceRouteUrl(canonicalUrl);
+  Object.assign(context.route, next); context.url = canonicalUrl;
+  if (typeof shellRenderedRoute !== "undefined" && shellRenderedRoute?.name === "show-detail"
+    && (shellRenderedRoute === context.route || shellRenderedRoute.canonicalUrl === previousUrl)) Object.assign(shellRenderedRoute, next);
+  const saved = rebaseMusicShowResumeSnapshot(snapshot, entry, previousUrl, canonicalUrl)
+    || rebaseMusicShowResumeSnapshot(window.history.state?.v3Resume, entry, previousUrl, canonicalUrl);
+  if (saved) {
+    if (snapshot) context.snapshot = saved;
+    v3ResumeSnapshots.set(v3ResumeKey(entry, canonicalUrl), saved);
+    try { const value = JSON.stringify(saved); if (value.length <= 16000) sessionStorage.setItem(v3ResumeKey(entry, canonicalUrl), value); } catch { /* Optional storage. */ }
+    window.history.replaceState({ ...window.history.state, v3Resume: saved }, "", canonicalUrl);
+  }
 }
 
 // Same-URL Set modes use Shell entry IDs/indices and the existing resume snapshots.
@@ -931,7 +969,7 @@ function syncRoute(route, options = {}) {
     showMusicShowsViewport({ detail: true });
     showMusicShowDetail(route.showId);
     if (options.shouldCanonicalize !== false) {
-      replaceRouteUrl(route.canonicalUrl);
+      replaceRouteUrl(v3RouteContext.route.canonicalUrl);
     }
     return;
   }

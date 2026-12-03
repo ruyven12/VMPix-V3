@@ -1,8 +1,9 @@
 const { test, expect } = require("@playwright/test");
 
 const showsPath = "/music/shows";
-const detailPath = showsPath + "/concert-fixture";
-const partialPath = showsPath + "/partial-fixture";
+const detailPath = showsPath + "/010124";
+const legacyDetailPath = showsPath + "/concert-fixture";
+const partialPath = showsPath + "/010224";
 const aster = { band_id: "aster-live", name: "Aster", band: "Aster" };
 const brume = { band_id: "brume-live", name: "Brume", band: "Brume" };
 const third = { band_id: "third-live", name: "Third", band: "Third" };
@@ -15,8 +16,12 @@ const concert = {
     { album_id: "orphan", status: "resolved", band_id: "orphan-band", band: "Orphan", photo_count: 99 },
   ],
 };
-const partial = { show_id: "partial-fixture", name: "Uncatalogued Event", bands: ["Unresolved performer"] };
-const fixtureShows = [{ show_id: "same-day", name: "Different Concert", date: "2024-01-01", bands: [] }, concert, partial];
+const partial = { show_id: "partial-fixture", name: "Uncatalogued Event", date: "2024-01-02", bands: ["Unresolved performer"] };
+const collisions = [
+  { show_id: "116", name: "Civil D w/ Guests 2015", date: "8/29/15", bands: [] },
+  { show_id: "117", name: "End of Summer Bash", date: "8/29/15", bands: [] },
+];
+const fixtureShows = [{ show_id: "other-show", name: "Different Concert", date: "2024-01-03", bands: [] }, concert, partial, ...collisions];
 
 async function mockArchive(page, baseURL, shows) {
   const origin = new URL(baseURL).origin;
@@ -67,10 +72,10 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
         await page.goto(showsPath, { waitUntil: "domcontentloaded" });
         await rejectAnalytics(page);
         await page.locator("[data-synchronicity-explore]").click();
-        await expect(page.locator('[data-timeline-show-id="same-day"]')).toBeVisible();
+        await expect(page.locator('[data-timeline-show-id="other-show"]')).toBeVisible();
         await search.click();
         await search.pressSequentially("Fixture");
-        await expect(page.locator('[data-timeline-show-id="same-day"]')).toHaveCount(0);
+        await expect(page.locator('[data-timeline-show-id="other-show"]')).toHaveCount(0);
         const archiveRoot = await page.locator("[data-synchronicity-viewport]").elementHandle();
         const archiveScroll = await archiveRoot.evaluate(el => el.scrollTop);
         await page.locator('[data-timeline-show-id="concert-fixture"]').click();
@@ -143,7 +148,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
 
         await page.goto(partialPath, { waitUntil: "domcontentloaded" });
         await expect(detail.getByRole("heading", { name: "Uncatalogued Event" })).toBeVisible();
-        await expect(detail.locator(".synchronicity-show-date")).toHaveText("Date unavailable");
+        await expect(detail.locator(".synchronicity-show-date")).toHaveText("January 2nd, 2024");
         await expect(detail.locator(".synchronicity-show-venue")).toHaveText("Venue Pending");
         await expect(detail.locator(".show-detail-stat-value")).toHaveText(["1", "Pending"]);
         await expect(detail.getByRole("button", { name: "Unresolved performer: captured gallery unavailable" })).toHaveAttribute("aria-disabled", "true");
@@ -157,3 +162,50 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
     });
   }
 }
+
+
+test.describe("Recorded-date Show aliases and collision selectors", () => {
+  test.use({ viewport: { width: 412, height: 915 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  test("replaces cold and warm ID aliases in-place and rejects ambiguous or unrelated selectors", async ({ page, baseURL }) => {
+    test.setTimeout(90000);
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const origin = await mockArchive(page, baseURL, () => pending);
+    await page.goto(legacyDetailPath, { waitUntil: "domcontentloaded" });
+    await rejectAnalytics(page);
+    await expect(page.getByText("Loading Show Archive", { exact: true })).toBeVisible();
+    const before = await page.evaluate(() => ({ entry: history.state.v3EntryId, index: getShellHistoryIndex(history.state), length: history.length }));
+    release({ status: 200, rows: fixtureShows });
+    await expect(page).toHaveURL(origin + detailPath);
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("Fixture Concert");
+    expect(await page.evaluate(() => history.state.v3EntryId)).toBe(before.entry);
+    expect(await page.evaluate(() => history.length)).toBe(before.length);
+    expect(await page.evaluate(() => getShellHistoryIndex(history.state))).toBe(before.index);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(origin + detailPath);
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("Fixture Concert");
+    expect(await page.evaluate(() => history.state.v3EntryId)).toBe(before.entry);
+
+    await page.goto(showsPath + "/116", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(origin + showsPath + "/082915?show=116");
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("Civil D w/ Guests 2015");
+    const length = await page.evaluate(() => history.length);
+    await page.evaluate(url => navigateToRoute(url), legacyDetailPath);
+    await expect(page).toHaveURL(origin + detailPath);
+    expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    await page.goBack();
+    await expect(page).toHaveURL(origin + showsPath + "/082915?show=116");
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("Civil D w/ Guests 2015");
+
+    await page.goto(showsPath + "/082915?show=117", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("End of Summer Bash");
+    for (const suffix of ["/082915", "/082915?show=concert-fixture", "/082915?show=unknown", "/082915?show=116&show=117"]) {
+      await page.goto(showsPath + suffix, { waitUntil: "domcontentloaded" });
+      await expect(page.getByText("Archive Record Unavailable", { exact: true })).toBeVisible();
+      await expect(page.locator("[data-show-detail] .synchronicity-bill")).toHaveCount(0);
+    }
+    await page.goto(detailPath + "?show=concert-fixture", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(origin + detailPath);
+    await expect(page.locator("[data-show-detail] .synchronicity-show-title")).toHaveText("Fixture Concert");
+  });
+});
