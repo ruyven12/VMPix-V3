@@ -59,7 +59,7 @@ function dom() {
     Object.defineProperty(n, 'firstChild', { get: () => n.children[0] || null });
     return n;
   }
-  document.createElement = node; document.body = node('body'); document.activeElement = document.body;
+  document.createElement = node; document.createElementNS = (_namespace, tag) => node(tag); document.body = node('body'); document.activeElement = document.body;
   return { document, node };
 }
 function focusFixture(count = 4) {
@@ -159,6 +159,7 @@ test('Person adapter opens its full19-photo collection from four previews with i
     getMusicPeopleText: value => typeof value === 'string' ? value : '', getMusicPersonArchiveDateParts: () => null, formatMusicPersonArchiveDateParts: () => '',
     getMusicPersonTaggedShowDateLabel: show => show.date || '', createMusicPersonTaggedLightboxTile: () => f.node('button'),
     settleMusicPersonLegacyExpansion: node => { assert.equal(node, group); assert.equal(detail.classList.contains('is-person-photo-focus'), false); settlements++; node._personLegacyExpansion = null; },
+    alignMusicPersonPhotoFocusThumbs() {}, createMusicPersonPhotoReadout: () => ({ update(_key, rows) { fields.rows = rows; }, dispose() { fields.disposed = true; } }),
     v3Number: value => Number(value) || 0, pushShellLocalDrilldown: kind => { assert.equal(kind, 'music-person-focus'); assert.equal(settlements, 1); return true; }, backShellLocalDrilldown: () => false });
   ['getMusicPersonPhotoFocusInfo','closeMusicPersonPhotoFocus','openMusicPersonTaggedPhotoLightbox'].forEach(name => load(f.ctx, name));
   f.ctx.openMusicPersonTaggedPhotoLightbox(photos, 3, f.trigger, { showId: 'S1', albumId: 'A1', title: 'Authored Show', venue: 'Real Venue' });
@@ -167,8 +168,8 @@ test('Person adapter opens its full19-photo collection from four previews with i
   assert.equal(rail.children.length, 19); assert.equal(rail.children[3].getAttribute('aria-current'), 'true');
   assert.equal(f.images.length, 1, 'thumbnail DOM does not start19 decoded full-image loads');
   rail.children[18].events.click({}); assert.equal(f.nodes.counter.textContent, '19 / 19'); assert.equal(rail.children[18].getAttribute('aria-current'), 'true');
-  assert(fields.children.some(node => node.textContent === 'Real Venue'));
-  f.ctx.closeMusicPersonPhotoFocus(); assert.equal(f.document.activeElement, f.trigger); assert.equal(detail.scrollTop, 123);
+  assert(fields.rows.some(row => row[1] === 'Real Venue'));
+  f.ctx.closeMusicPersonPhotoFocus(); assert.equal(fields.disposed, true); assert.equal(f.document.activeElement, f.trigger); assert.equal(detail.scrollTop, 123);
   f.ctx.openMusicPersonTaggedPhotoLightbox(photos, 0, f.trigger, { showId: 'S1', albumId: 'A1' }, null, { history: false, restoredFocus: { photo: 'removed-photo' } });
   assert.equal(f.ctx.personPhotoFocusSession, null);
   assert.equal(card.querySelector('[data-person-gallery-status]').textContent, 'The saved photograph is unavailable in this collection.');
@@ -342,4 +343,127 @@ test('an otherwise-valid full base checkpoint is retained even if no geometry st
   f.ctx.fitMusicPersonSourceGeometrySnapshot(ui);
   assert.equal(JSON.stringify(f.envelope(ui)), before);
   assert.equal(f.ctx.personPhotoFocusSession.sourceGeometryStatus, 'budget');
+});
+
+
+function readoutFixture({ animated = false, reduced = false, restored = null } = {}) {
+  const d = dom(), timers = new Map(), animations = [], events = new AbortController(); let now = 0, serial = 0, owned = true;
+  const window = d.node('window'), motion = d.node('motion'); motion.matches = reduced;
+  Object.assign(d.document, { hidden: false, hasFocus: () => true, events: {}, addEventListener: window.addEventListener });
+  const ctx = vm.createContext({ ...d, window, reducedMotion: motion, Number, Math, Promise,
+    Date: { now: () => now }, isMusicPhotoFocusCurrent: () => owned,
+    setTimeout(fn, delay) { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; }, clearTimeout(id) { timers.delete(id); } });
+  ['createMusicReadoutPixels','animateMusicReadoutPixels','createMusicPersonPhotoReadoutRoot','createMusicPersonPhotoReadout'].forEach(name => load(ctx, name));
+  const readoutRoot = ctx.createMusicPersonPhotoReadoutRoot(), root = d.node('section'); root.append(readoutRoot);
+  if (animated) {
+    const create = d.document.createElementNS;
+    d.document.createElementNS = (namespace, tag) => {
+      const node = create(namespace, tag); node.animate = (frames, options) => {
+        let resolve; const result = { frames, options, canceled: false, finished: new Promise(done => { resolve = done; }), cancel() { this.canceled = true; }, resolve: () => resolve() };
+        animations.push(result); return result;
+      }; return node;
+    };
+  }
+  const listen = (node, name, handler) => node.addEventListener(name, handler, { signal: events.signal });
+  const session = { root }, controller = ctx.createMusicPersonPhotoReadout(session, listen, restored);
+  const hook = name => readoutRoot.querySelector('[data-person-readout-' + name + ']');
+  return { ...d, ctx, root: readoutRoot, window, motion, controller, timers, animations, hook, session,
+    get now() { return now; }, setOwned(value) { owned = value; },
+    advance(ms) { const end = now + ms; for (;;) { const next = [...timers].sort((a,b) => a[1].at - b[1].at)[0]; if (!next || next[1].at > end) break; now = next[1].at; timers.delete(next[0]); next[1].fn(); } now = end; },
+    deadline: () => Math.min(...[...timers.values()].map(timer => timer.at)),
+    async finishPhase() { const pending = animations.filter(animation => !animation.canceled); pending.forEach(animation => animation.resolve()); for(let i=0;i<8;i++) await Promise.resolve(); },
+    close() { events.abort(); controller.dispose(); }
+  };
+}
+
+test('Person readout builds exactly48 independent cells on every retained-root session and shares the exact Set phase', () => {
+  const f = readoutFixture({ animated: true }), mask = f.root.querySelector('clipPath');
+  assert.equal(mask.children.length, 48); assert.equal(mask.id, 'person-photo-readout-pixels');
+  assert.equal(mask.children[47].getAttribute('x'), String(11/12)); assert.equal(mask.children[47].getAttribute('y'), '.75'.replace(/^\./,'0.'));
+  f.controller.update('p1', [['Show','Authored Show'],['Venue','Real Venue']]); f.hook('next').events.click({});
+  assert.equal(f.animations.length, 48);
+  f.animations.forEach((animation, index) => {
+    assert.equal(animation.options.duration, 70); assert.equal(animation.options.delay, ((index*17)%6)*5);
+    assert.equal(animation.options.easing, 'steps(4, end)'); assert.equal(animation.frames[0].transform, 'scale(1)');
+  });
+  f.close(); f.ctx.createMusicReadoutPixels(mask); assert.equal(mask.children.length, 48);
+  assert.equal(f.hook('text').hasAttribute('aria-busy'), false);
+});
+
+test('automatic Person fields start every1500ms without adding the pixel duration; photo change resets and cancels old work', async () => {
+  const f = readoutFixture({ animated: true }); f.controller.update('p1', [['Show','Show A'],['Venue','Venue A'],['Band','Band A']]);
+  assert.equal(f.deadline(), 1500); f.advance(1500); assert.equal(f.hook('text').dataset.pixelTransition, 'out');
+  await f.finishPhase(); assert.equal(f.hook('label').textContent, 'Venue');
+  await f.finishPhase(); assert.equal(f.deadline(), 3000);
+  f.advance(1500); assert.equal(f.hook('text').hasAttribute('aria-busy'), true);
+  const old = f.animations.slice(); f.controller.update('p2', [['Caption','Different photo'],['Show','Show B']]);
+  assert.equal(f.hook('label').textContent, 'Caption'); assert.equal(f.hook('value').textContent, 'Different photo');
+  assert.equal(f.controller.capture().index, 0); assert.equal(f.hook('text').hasAttribute('aria-busy'), false);
+  await f.finishPhase(); assert.equal(f.hook('value').textContent, 'Different photo'); assert(old.every(animation => animation.canceled));
+  f.close(); assert.equal(f.timers.size, 0);
+});
+
+test('missing facts hide readout, one fact never cycles, and restored field state is bounded', () => {
+  const f = readoutFixture({ restored: { index: 99, paused: false } });
+  f.controller.update('p1', []); assert.equal(f.root.hidden, true); assert.equal(f.timers.size, 0);
+  f.controller.update('p2', [['Venue','Real Venue']]); assert.equal(f.root.hidden, false);
+  assert.equal(f.hook('next').disabled, true); assert.equal(f.hook('play').disabled, true); assert.equal(f.timers.size, 0);
+  f.close();
+  const restored = readoutFixture({ restored: { index: 99, paused: true } });
+  restored.controller.update('p1', [['Show','A'],['Venue','B']]); assert.equal(restored.hook('value').textContent, 'B');
+  assert.equal(restored.controller.capture().index, 1); assert.equal(restored.timers.size, 0); restored.close();
+});
+
+test('manual field navigation pauses5s, Caption overflow has bounded5–15s dwell, and value arrows never navigate photos', () => {
+  const f = readoutFixture(); f.controller.update('p1', [['Show','A'],['Venue','B']]);
+  f.hook('next').events.click({}); assert.equal(f.hook('label').textContent, 'Venue'); assert.equal(f.deadline(), 5000);
+  let stopped = 0, prevented = 0;
+  f.root.events.keydown({ target: f.hook('next'), key: 'ArrowLeft', stopPropagation() { stopped++; }, preventDefault() { prevented++; } });
+  assert.equal(f.hook('label').textContent, 'Show'); assert.equal(stopped, 1); assert.equal(prevented, 1);
+  f.root.events.keydown({ target: f.hook('value'), key: 'ArrowRight', stopPropagation() { stopped++; }, preventDefault() { prevented++; } });
+  assert.equal(stopped, 2); assert.equal(prevented, 1); assert.equal(f.hook('label').textContent, 'Show');
+  f.root.events.keydown({ target: f.hook('value'), key: 'Escape', stopPropagation() { stopped++; } }); assert.equal(stopped, 2);
+  f.hook('value').scrollHeight = 100; f.hook('value').clientHeight = 30;
+  f.controller.update('p2', [['Caption','x'.repeat(1000)],['Show','A']]); assert.equal(f.deadline(), 15000);
+  f.controller.update('p3', [['Caption','short'],['Show','A']]); assert.equal(f.deadline(), 5000);
+  f.close();
+});
+
+test('Person readout pauses for visibility, blur, interaction and reduced motion with manual controls intact and complete cleanup', () => {
+  const f = readoutFixture(); f.controller.update('p1', [['Show','A'],['Venue','B']]);
+  f.document.hidden = true; f.document.events.visibilitychange(); assert.equal(f.timers.size, 0);
+  f.document.hidden = false; f.document.events.visibilitychange(); assert.equal(f.deadline(), 1500);
+  f.window.events.blur(); assert.equal(f.timers.size, 0); f.window.events.focus(); assert.equal(f.deadline(), 1500);
+  f.hook('value').events.pointerdown(); assert.equal(f.timers.size, 0); f.window.events.pointerup(); assert.equal(f.deadline(), 5000);
+  f.motion.matches = true; f.motion.events.change(); assert.equal(f.timers.size, 0);
+  f.hook('next').events.click({}); assert.equal(f.hook('label').textContent, 'Venue'); assert.equal(f.timers.size, 0);
+  f.hook('play').events.click({}); assert.equal(f.deadline(), 1500); assert.equal(f.controller.capture().paused, false);
+  f.advance(1500); assert.equal(f.hook('label').textContent, 'Show'); assert.equal(f.animations.length, 0);
+  f.close(); assert.equal(f.hook('next').events.click, undefined); assert.equal(f.window.events.focus, undefined);
+  const stale = readoutFixture(); stale.controller.update('p1', [['Show','A'],['Venue','B']]); stale.setOwned(false); stale.advance(1500);
+  assert.equal(stale.hook('label').textContent, 'Show'); assert.equal(stale.timers.size, 0); stale.close();
+});
+
+test('thumbnail rail centers fitting collections and clamps overflowing selection after changes and resize', () => {
+  const d = dom(), ctx = vm.createContext({ Math }); load(ctx, 'alignMusicPersonPhotoFocusThumbs');
+  const rail = d.node('nav'), button = d.node('button'); rail.append(button);
+  rail.scrollWidth = 180; rail.clientWidth = 300; rail.getBoundingClientRect = () => ({left: 20}); button.getBoundingClientRect = () => ({left: 100});
+  ctx.alignMusicPersonPhotoFocusThumbs(rail, 0); assert.equal(rail.scrollLeft, 0);
+  rail.scrollWidth = 1000; rail.scrollLeft = 0; button.getBoundingClientRect = () => ({left: 900});
+  ctx.alignMusicPersonPhotoFocusThumbs(rail, 0); assert.equal(rail.scrollLeft, 700);
+  rail.scrollLeft = 0; button.getBoundingClientRect = () => ({left: 20}); ctx.alignMusicPersonPhotoFocusThumbs(rail, 0); assert.equal(rail.scrollLeft, 0);
+  rail.clientWidth = 200; button.getBoundingClientRect = () => ({left: 700}); ctx.alignMusicPersonPhotoFocusThumbs(rail, 0); assert.equal(rail.scrollLeft, 608);
+  rail.clientWidth = 1100; ctx.alignMusicPersonPhotoFocusThumbs(rail, 0); assert.equal(rail.scrollLeft, 0);
+  const css = fs.readFileSync(path.join(__dirname, '../css/modules.css'),'utf8');
+  assert.match(css, /person-photo-focus-thumbs button:first-child \{ margin-inline-start: auto;/);
+  assert.match(css, /person-photo-focus-thumbs button:last-child \{ margin-inline-end: auto;/);
+});
+
+
+test('same-photo metadata shrinking clamps the field safely, including empty and newly populated facts', () => {
+  const f = readoutFixture(); f.controller.update('p1', [['Show','A'],['Venue','B'],['Band','C']]);
+  f.hook('previous').events.click({}); assert.equal(f.controller.capture().index, 2);
+  f.controller.update('p1', [['Show','A']]); assert.equal(f.controller.capture().index, 0); assert.equal(f.hook('value').textContent, 'A');
+  f.controller.update('p1', []); assert.equal(f.root.hidden, true); assert.equal(f.timers.size, 0);
+  f.controller.update('p1', [['Venue','Only factual field']]); assert.equal(f.hook('label').textContent, 'Venue'); assert.equal(f.root.hidden, false); f.close();
 });

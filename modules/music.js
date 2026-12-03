@@ -9157,6 +9157,26 @@ const setReadoutFields = [
 ];
 const setReadoutState = { entry: null, index: 0, shown: -1, transition: null, events: null, pixels: [], timer: 0, paused: false, manualUntil: 0, interacting: false };
 
+function createMusicReadoutPixels(mask) {
+  mask.replaceChildren();
+  const pixels = [];
+  for (let index = 0; index < 48; index += 1) {
+    const pixel = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    pixel.setAttribute("x", String((index % 12) / 12));
+    pixel.setAttribute("y", String(Math.floor(index / 12) / 4));
+    pixel.setAttribute("width", String(1 / 12)); pixel.setAttribute("height", String(1 / 4));
+    mask.append(pixel); pixels.push(pixel);
+  }
+  return pixels;
+}
+
+function animateMusicReadoutPixels(pixels, entering) {
+  return pixels.map((pixel, index) => pixel.animate([
+    { transform: entering ? "scale(0)" : "scale(1)" },
+    { transform: entering ? "scale(1)" : "scale(0)" }
+  ], { duration: 70, delay: ((index * 17) % 6) * 5, easing: "steps(4, end)", fill: "both" }));
+}
+
 function renderSetReadout() {
   if (!setReadout) return;
   const state = setReadoutState, [label, source] = setReadoutFields[state.index];
@@ -9248,10 +9268,7 @@ async function moveSetReadout(direction, automatic = false) {
   const phase = async entering => {
     transition.phase = entering ? "in" : "out";
     setReadoutText.dataset.pixelTransition = transition.phase;
-    transition.animations = state.pixels.map((pixel, index) => pixel.animate([
-      { transform: entering ? "scale(0)" : "scale(1)" },
-      { transform: entering ? "scale(1)" : "scale(0)" }
-    ], { duration: 70, delay: ((index * 17) % 6) * 5, easing: "steps(4, end)", fill: "both" }));
+    transition.animations = animateMusicReadoutPixels(state.pixels, entering);
     await Promise.all(transition.animations.map(animation => animation.finished));
   };
   try {
@@ -9288,14 +9305,7 @@ function setSetArchiveReadoutVisible(visible) {
   if (!setReadoutState.pixels.length) {
     const mask = setReadout.querySelector("clipPath");
     // Same clipping-cell technique as Band tabs, confined to the small text display.
-    for (let index = 0; index < 48; index += 1) {
-      const pixel = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      pixel.setAttribute("x", String((index % 12) / 12));
-      pixel.setAttribute("y", String(Math.floor(index / 12) / 4));
-      pixel.setAttribute("width", String(1 / 12));
-      pixel.setAttribute("height", String(1 / 4));
-      mask.append(pixel); setReadoutState.pixels.push(pixel);
-    }
+    setReadoutState.pixels = createMusicReadoutPixels(mask);
   }
   listen(setReadoutPrevious, "click", () => moveSetReadout(-1));
   listen(setReadoutNext, "click", () => moveSetReadout(1));
@@ -13864,10 +13874,7 @@ function getMusicPersonPhotoFocusRoot() {
   root.querySelector("[data-set-focus-stage]").setAttribute("aria-describedby", range.id);
   const rail = document.createElement("nav"); rail.className = "person-photo-focus-thumbs"; rail.dataset.personFocusThumbs = "";
   rail.setAttribute("aria-label", "Person photographs in this collection");
-  const info = document.createElement("details"); info.className = "person-photo-focus-info"; info.dataset.personFocusInfo = "";
-  const summary = document.createElement("summary"); summary.textContent = "Photo Info";
-  const fields = document.createElement("dl"); fields.dataset.personFocusFields = ""; info.append(summary, fields);
-  root.querySelector(".set-focus-toolbar").prepend(info); root.append(rail);
+  root.querySelector(".set-focus-toolbar").prepend(createMusicPersonPhotoReadoutRoot()); root.append(rail);
   personDetail.append(root); personPhotoFocusRoot = root; return root;
 }
 
@@ -13881,6 +13888,132 @@ function getMusicPersonPhotoFocusInfo(photo, show) {
   return rows.map(([label, value]) => [label, typeof value === "string" ? value.trim() : ""])
     .filter(([label, value]) => value && !/^(pending|coming soon|unknown|(?:venue|location|show|band|date) pending)$/i.test(value)
       && (label !== "Show" || !/^(Tagged Show \d+|Tagged Archive Photos)$/i.test(value)));
+}
+
+function createMusicPersonPhotoReadoutRoot() {
+  const root = document.createElement("section"); root.className = "person-photo-readout"; root.dataset.personFocusReadout = "";
+  root.setAttribute("aria-label", "Photograph archive readout");
+  const button = (hook, label, text) => {
+    const node = document.createElement("button"); node.type = "button"; node.dataset[hook] = "";
+    node.setAttribute("aria-label", label); node.textContent = text; return node;
+  };
+  const previous = button("personReadoutPrevious", "Previous photograph field", "‹");
+  const next = button("personReadoutNext", "Next photograph field", "›");
+  const play = button("personReadoutPlay", "Pause automatic photograph readout", "Ⅱ"); play.className = "set-readout-play";
+  const text = document.createElement("div"); text.className = "set-readout-text"; text.dataset.personReadoutText = "";
+  text.setAttribute("aria-live", "polite"); text.setAttribute("aria-atomic", "true");
+  const label = document.createElement("span"); label.className = "set-readout-label"; label.dataset.personReadoutLabel = "";
+  const value = document.createElement("div"); value.className = "set-readout-value"; value.dataset.personReadoutValue = "";
+  value.tabIndex = 0; value.setAttribute("role", "region"); text.append(label, value);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.classList.add("set-readout-mask"); svg.setAttribute("aria-hidden", "true");
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs"), mask = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+  mask.id = "person-photo-readout-pixels"; mask.setAttribute("clipPathUnits", "objectBoundingBox"); defs.append(mask); svg.append(defs);
+  root.append(previous, text, next, play, svg); return root;
+}
+
+function alignMusicPersonPhotoFocusThumbs(rail, index) {
+  const active = rail?.children[index]; if (!active) return;
+  const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+  const target = max > 1 ? rail.scrollLeft + active.getBoundingClientRect().left - rail.getBoundingClientRect().left
+    - (rail.clientWidth - active.offsetWidth) / 2 : 0;
+  rail.scrollTo({ left: Math.max(0, Math.min(max, target)), behavior: "instant" });
+}
+
+function createMusicPersonPhotoReadout(session, listen, restored = null) {
+  const root = session.root.querySelector("[data-person-focus-readout]");
+  const text = root.querySelector("[data-person-readout-text]"), label = root.querySelector("[data-person-readout-label]");
+  const value = root.querySelector("[data-person-readout-value]"), previous = root.querySelector("[data-person-readout-previous]");
+  const next = root.querySelector("[data-person-readout-next]"), play = root.querySelector("[data-person-readout-play]");
+  const state = { key: null, rows: [], index: 0, shown: -1, timer: 0, transition: null, disposed: false,
+    paused: reducedMotion.matches || restored?.paused === true, manualUntil: 0, interacting: false };
+  const pixels = createMusicReadoutPixels(root.querySelector("clipPath"));
+  const current = () => !state.disposed && isMusicPhotoFocusCurrent(session) && !session.root.hidden;
+  const clearCycle = () => { clearTimeout(state.timer); state.timer = 0; };
+  const render = () => {
+    if (!state.rows.length) return;
+    const [name, contents] = state.rows[state.index]; label.textContent = name; value.textContent = contents;
+    value.title = contents; value.setAttribute("aria-label", name + ": " + contents);
+    value.classList.toggle("is-notes", name === "Notes" || name === "Caption"); root.dataset.field = String(state.index);
+    if (state.shown !== state.index) value.scrollTop = value.scrollLeft = 0;
+    state.shown = state.index;
+    previous.setAttribute("aria-label", "Previous photograph field; current field: " + name);
+    next.setAttribute("aria-label", "Next photograph field; current field: " + name);
+  };
+  const settle = () => {
+    const transition = state.transition; state.transition = null;
+    if (transition) { clearTimeout(transition.deadline); transition.animations.forEach(animation => animation.cancel()); }
+    text.removeAttribute("data-pixel-transition"); text.removeAttribute("aria-busy"); render();
+  };
+  const schedule = () => {
+    clearCycle(); play.textContent = state.paused ? "▶" : "Ⅱ";
+    play.setAttribute("aria-label", state.paused ? "Resume automatic photograph readout" : "Pause automatic photograph readout");
+    play.setAttribute("aria-pressed", String(state.paused));
+    if (!current() || state.rows.length < 2 || state.paused || document.hidden || !document.hasFocus()
+      || state.interacting || (value.classList.contains("is-notes") && document.activeElement === value)) return;
+    const longNotes = ["Caption", "Notes"].includes(state.rows[state.index]?.[0]) && value.scrollHeight > value.clientHeight + 1;
+    const interval = longNotes ? Math.min(15000, Math.max(5000, value.textContent.length * 35)) : 1500;
+    state.timer = setTimeout(() => {
+      state.timer = 0; if (!current() || document.hidden || !document.hasFocus()) return;
+      move(1, true); schedule();
+    }, Math.max(interval, state.manualUntil - Date.now()));
+  };
+  const interaction = () => { state.manualUntil = Date.now() + 5000; schedule(); };
+  const afterMove = automatic => {
+    if (!automatic || (value.classList.contains("is-notes") && value.scrollHeight > value.clientHeight + 1)) schedule();
+  };
+  const move = async (direction, automatic = false) => {
+    if (!current() || state.rows.length < 2) return;
+    state.index = (state.index + direction + state.rows.length) % state.rows.length;
+    text.setAttribute("aria-live", automatic ? "off" : "polite"); if (!automatic) interaction();
+    if (state.transition) { if (state.transition.phase === "in") render(); return; }
+    if (reducedMotion.matches || document.hidden || !pixels[0]?.animate) { render(); afterMove(automatic); return; }
+    const transition = { animations: [], phase: "out", deadline: 0 }; state.transition = transition;
+    text.setAttribute("aria-busy", "true");
+    transition.deadline = setTimeout(() => { if (state.transition === transition) { settle(); afterMove(automatic); } }, 400);
+    const phase = async entering => {
+      transition.phase = entering ? "in" : "out"; text.dataset.pixelTransition = transition.phase;
+      transition.animations = animateMusicReadoutPixels(pixels, entering);
+      await Promise.all(transition.animations.map(animation => animation.finished));
+    };
+    try {
+      await phase(false); if (state.transition !== transition || !current()) return;
+      const outgoing = transition.animations; render(); const incoming = phase(true); outgoing.forEach(animation => animation.cancel());
+      await incoming; if (state.transition === transition) { settle(); afterMove(automatic); }
+    } catch { if (state.transition === transition) { settle(); afterMove(automatic); } }
+  };
+  listen(previous, "click", () => move(-1)); listen(next, "click", () => move(1));
+  listen(play, "click", () => { state.paused = !state.paused; state.manualUntil = 0; schedule(); });
+  listen(root, "keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.stopPropagation();
+    if (event.target.closest("button")) { event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1); }
+  });
+  for (const type of ["wheel", "scroll", "keydown", "focusin", "focusout"]) listen(value, type, interaction);
+  listen(value, "pointerdown", () => { state.interacting = true; interaction(); });
+  for (const type of ["pointerup", "pointercancel"]) listen(window, type, () => {
+    if (state.interacting) { state.interacting = false; interaction(); }
+  });
+  listen(reducedMotion, "change", () => { if (reducedMotion.matches) { state.paused = true; settle(); } schedule(); });
+  listen(document, "visibilitychange", () => { if (document.hidden) { state.interacting = false; settle(); } schedule(); });
+  listen(window, "blur", () => { clearCycle(); state.interacting = false; settle(); });
+  listen(window, "focus", schedule);
+  return {
+    update(key, rows) {
+      if (!current()) return;
+      if (state.key !== key) {
+        clearCycle(); settle(); state.rows = rows; state.index = state.key === null && Number.isSafeInteger(restored?.index)
+          ? Math.max(0, Math.min(rows.length - 1, restored.index)) : 0;
+        state.key = key; state.shown = -1; state.manualUntil = 0; state.interacting = false;
+      } else {
+        if (state.transition && state.index >= rows.length) settle();
+        state.rows = rows; state.index = Math.max(0, Math.min(state.index, rows.length - 1));
+      }
+      root.hidden = !rows.length; previous.disabled = next.disabled = play.disabled = rows.length < 2;
+      render(); schedule();
+    },
+    capture: () => ({ index: state.index, paused: state.paused }),
+    dispose() { state.disposed = true; clearCycle(); settle(); }
+  };
 }
 
 function readMusicPersonSourceGeometry(value, person) {
@@ -13979,7 +14112,7 @@ function captureMusicPersonPhotoFocusState() {
   return { open: true, show: s.showId, album: s.albumId, person: s.personKey,
     photo: s.entries[s.index]?.key || "", trigger: s.trigger?.id || "",
     top: s.scrollTop, left: s.scrollLeft, rail: s.root.querySelector("[data-person-focus-thumbs]")?.scrollLeft || 0,
-    info: !!s.root.querySelector("[data-person-focus-info]")?.open, geometry: captureMusicPersonSourceGeometry(s.personKey, s.sourceGeometry) };
+    readout: s.readout?.capture(), geometry: captureMusicPersonSourceGeometry(s.personKey, s.sourceGeometry) };
 }
 
 function adoptMusicPersonPhotoFocusEntry(entry) {
@@ -14082,6 +14215,7 @@ function openMusicPersonTaggedPhotoLightbox(photos, photoIndex, trigger, show, a
       personDetail.scrollTo({ top: 0, left: 0, behavior: "instant" });
     },
     closed: (s, restore) => {
+      s.readout?.dispose(); s.railObserver?.disconnect();
       personDetail.classList.remove("is-person-photo-focus");
       if (restore) {
         s.scroller.scrollTo({ top: s.scrollTop, left: s.scrollLeft, behavior: "instant" });
@@ -14100,19 +14234,18 @@ function openMusicPersonTaggedPhotoLightbox(photos, photoIndex, trigger, show, a
         rail.append(button);
       });
       if (restored) rail.scrollLeft = v3Number(restored.rail);
-      root.querySelector("[data-person-focus-info]").open = !!restored?.info;
+      s.readout = createMusicPersonPhotoReadout(s, listen, restored?.readout);
+      const align = () => { if (isMusicPhotoFocusCurrent(s)) alignMusicPersonPhotoFocusThumbs(rail, s.index); };
+      if (typeof ResizeObserver === "function") { s.railObserver = new ResizeObserver(align); s.railObserver.observe(rail); }
+      else listen(window, "resize", align);
     },
     render: (s, entry, position) => {
       const rail = root.querySelector("[data-person-focus-thumbs]");
       rail.querySelectorAll("button").forEach((button, buttonIndex) => {
         button.setAttribute("aria-current", String(buttonIndex === position)); button.classList.toggle("is-active", buttonIndex === position);
       });
-      const active = rail.children[position];
-      if (active) rail.scrollTo({ left: Math.max(0, active.offsetLeft - (rail.clientWidth - active.offsetWidth) / 2), behavior: "instant" });
-      const rows = getMusicPersonPhotoFocusInfo(entry.photo, show), info = root.querySelector("[data-person-focus-info]");
-      const fields = info.querySelector("[data-person-focus-fields]"); fields.replaceChildren();
-      rows.forEach(([label, text]) => { const term = document.createElement("dt"), value = document.createElement("dd"); term.textContent = label; value.textContent = text; fields.append(term, value); });
-      info.hidden = !rows.length;
+      alignMusicPersonPhotoFocusThumbs(rail, position);
+      s.readout.update(entry.key, getMusicPersonPhotoFocusInfo(entry.photo, show));
     }
   };
   openMusicPhotoFocus(owner, index, analytics);
