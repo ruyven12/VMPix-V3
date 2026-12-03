@@ -353,6 +353,9 @@ const musicPersonDetailArchiveRequests = new Map();
 const musicPersonDetailArchiveStates = new Map();
 let musicPersonIdentityMotion = null;
 let musicPersonSelection = null;
+const musicPersonNoteOrigins = new Map();
+let musicPersonNoteReturn = null;
+let musicPersonNoteReturnSequence = 0;
 const musicPersonFocusOwners = new WeakSet();
 const musicPersonIdentityRevealVisits = new Set();
 const musicPersonResonanceRevealVisits = new Set();
@@ -15203,6 +15206,7 @@ function renderMusicPersonDetail(data) {
     }
   }
   personDetail.querySelectorAll("[data-person-legacy] .person-legacy-show").forEach(group => renderMusicPersonLegacyPreview(group));
+  rememberMusicPersonNoteOrigin(data);
   hydrateMusicPersonTaggedShowPhotos(data, { keepToken: !!same }); startMusicPersonIdentityMotion();
 }
 
@@ -15226,13 +15230,172 @@ function returnToMusicPeopleRoute() {
   performShellBack();
 }
 
+function getMusicPersonNotePopulationKey(rows) {
+  return JSON.stringify(getMusicPeopleEchoPopulation(rows).map(record => record.descriptor.id ? record.key : record.key + ":" + record.person.personId).sort());
+}
+
+function getMusicPersonNoteUIKey(ui) {
+  return JSON.stringify([ui?.query || "", ui?.letter || "", ui?.category || "", ui?.instrument || "", ui?.mode || "score"]);
+}
+
+function captureMusicPersonNoteOrigin(person, trigger) {
+  if (musicPeoplePresentationMode !== "score" || !musicPeopleEchoController || !trigger?.id) return null;
+  const scene = musicPeopleList.querySelector("[data-music-people-echoes]");
+  const slot = musicPeopleEchoController.lanes.flatMap(lane => lane.slots).find(item => item.button === trigger);
+  const descriptor = getMusicPeopleSignatureDescriptor(person);
+  if (!scene || !slot?.record || !descriptor.id || slot.record.descriptor.id !== descriptor.id) return null;
+  const entry = v3RouteContext.entry, fingerprint = getMusicPersonNotePopulationKey(scene._echoRows);
+  const visit = musicPeopleEchoVisits.get(JSON.stringify([entry, fingerprint]));
+  if (!visit || visit.entry !== entry) return null;
+  return { sourceEntry: entry, sourceUrl: v3RouteContext.url, control: trigger.id, id: descriptor.id, descriptor: JSON.stringify(descriptor),
+    fingerprint, visit, key: slot.record.key, ordinal: slot.ordinal, width: musicPeopleEchoController.width,
+    ui: getMusicPersonNoteUIKey({ query: activeMusicPeopleSearch, letter: activeMusicPeopleLetterFilter,
+      category: activeMusicPeopleCategoryFilter, instrument: activeMusicPeopleInstrumentFilter, mode: musicPeoplePresentationMode }) };
+}
+
+function rememberMusicPersonNoteOrigin(data) {
+  const selection = musicPersonSelection, origin = selection?.origin, route = getRouteFromUrl();
+  const descriptor = JSON.stringify(getMusicPeopleSignatureDescriptor(data));
+  const previous = musicPersonNoteOrigins.get(v3RouteContext.entry);
+  if (previous && previous.descriptor !== descriptor) musicPersonNoteOrigins.delete(v3RouteContext.entry);
+  if (!origin || route.name !== "person-detail" || v3RouteContext.entry === origin.sourceEntry
+    || getShellHistoryOrigin(route) !== origin.sourceUrl || window.history.state?.fromPeopleIndex !== true
+    || descriptor !== origin.descriptor) return;
+  musicPersonNoteOrigins.set(v3RouteContext.entry, { ...origin, detailEntry: v3RouteContext.entry });
+  if (musicPersonNoteOrigins.size > 12) musicPersonNoteOrigins.delete(musicPersonNoteOrigins.keys().next().value);
+}
+
+function createMusicPersonNoteCarry(note, pose) {
+  const carry = note.cloneNode(true), ids = new Map(), sequence = ++musicPersonNoteReturnSequence;
+  const nodes = [carry, ...carry.querySelectorAll("*")];
+  nodes.forEach(node => { if (node.id) { const id = "music-person-return-" + sequence + "-" + ids.size; ids.set(node.id, id); node.id = id; } });
+  nodes.forEach(node => {
+    for (const name of ["href", "xlink:href", "mask", "clip-path", "filter", "fill", "stroke", "style"]) {
+      const value = node.getAttribute(name); if (!value) continue;
+      let next = value.replace(/url\((["']?)#([^"')]+)\1\)/g, (all, quote, id) => ids.has(id) ? "url(#" + ids.get(id) + ")" : all);
+      if ((name === "href" || name === "xlink:href") && value[0] === "#" && ids.has(value.slice(1))) next = "#" + ids.get(value.slice(1));
+      if (next !== value) node.setAttribute(name, next);
+    }
+  });
+  const style = getComputedStyle(note);
+  carry.removeAttribute("data-person-signature"); carry.setAttribute("aria-hidden", "true");
+  Object.assign(carry.style, { position: "absolute", display: "block", left: pose.left + "px", top: pose.top + "px", margin: "0",
+    width: pose.width + "px", height: pose.height + "px", inlineSize: pose.width + "px", blockSize: pose.height + "px",
+    opacity: style.opacity, color: style.color, visibility: "visible", animation: "none", transform: "none", transformOrigin: "center", pointerEvents: "none" });
+  const svg = carry.querySelector("svg"); if (svg) Object.assign(svg.style, { display: "block", width: "100%", height: "100%", opacity: getComputedStyle(note.querySelector("svg")).opacity });
+  return carry;
+}
+
+function holdMusicPersonReturnTarget(note, controlId) {
+  const passage = musicPersonNoteReturn;
+  if (!passage || v3RouteContext.entry !== passage.origin.sourceEntry || controlId !== passage.origin.control
+    || note.dataset.signatureId !== passage.origin.id) return;
+  passage.targets.add(note); note.style.visibility = "hidden";
+}
+
+function isMusicPersonNoteReturnHeld(entry) {
+  return musicPersonNoteReturn?.origin.sourceEntry === entry;
+}
+
+function startMusicPersonNoteReturn(sourceRoute, targetRoute, historyState, restore) {
+  if (sourceRoute?.name !== "person-detail" || targetRoute?.name !== "music-people") return false;
+  const sourceContext = v3RouteContext, origin = musicPersonNoteOrigins.get(sourceContext.entry), entry = historyState?.v3EntryId;
+  const snapshot = v3ResumeSnapshots.get(v3ResumeKey(entry, targetRoute.canonicalUrl)) || historyState?.v3Resume;
+  const memory = origin?.visit?.memory;
+  const savedScroll = Array.isArray(snapshot?.scroll) ? snapshot.scroll.find(row => row?.key === "[data-music-people-list]") : null;
+  const savedSlot = Array.isArray(memory?.slots) ? memory.slots.find(slot => slot?.key === origin.key && slot.ordinal === origin.ordinal && !slot.released) : null;
+  const note = personDetail?.querySelector("[data-person-signature]");
+  if (musicPersonNoteReturn || sourceRoute?.name !== "person-detail" || targetRoute.name !== "music-people" || !origin
+    || origin.detailEntry !== sourceContext.entry || entry !== origin.sourceEntry || targetRoute.canonicalUrl !== origin.sourceUrl
+    || snapshot?.version !== V3_RESUME_VERSION || snapshot.entry !== entry || snapshot.url !== origin.sourceUrl
+    || snapshot.ui?.focus !== origin.control || getMusicPersonNoteUIKey(snapshot.ui) !== origin.ui
+    || !memory || memory.entry !== entry || !savedSlot || !Number.isFinite(savedSlot.progress) || !Number.isFinite(origin.width) || origin.width <= 0
+    || !savedScroll || !Number.isFinite(savedScroll.top) || !Number.isFinite(savedScroll.left)
+    || musicPeopleEchoVisits.get(JSON.stringify([entry, origin.fingerprint])) !== origin.visit
+    || !musicPeopleIndexLoaded || musicPeopleIndexDataState !== "live" || musicPeopleIndexRequest
+    || !note || note.dataset.signatureId !== origin.id || personDetail.getAttribute("aria-hidden") !== "false"
+    || reducedMotion.matches || document.hidden || typeof note.animate !== "function" || typeof AbortController !== "function") return false;
+  const sourceBox = note.getBoundingClientRect(), shellBox = shell.getBoundingClientRect(), view = personDetail.getBoundingClientRect();
+  const engine = shell.querySelector("[data-portfolio-engine]")?.getBoundingClientRect();
+  const top = view.top + personDetail.clientTop, bottom = Math.min(top + personDetail.clientHeight, engine?.top || shellBox.bottom);
+  if (!sourceBox.width || !sourceBox.height || sourceBox.height + 24 > bottom - top || sourceBox.width + 24 > view.width) return false;
+  const wasVisible = sourceBox.bottom > top && sourceBox.top < bottom && sourceBox.right > view.left && sourceBox.left < view.right;
+  const pose = { left: wasVisible ? sourceBox.left : Math.max(view.left + 12, Math.min(view.right - sourceBox.width - 12, sourceBox.left)),
+    top: wasVisible ? sourceBox.top : Math.max(top + 12, Math.min(bottom - sourceBox.height - 12, sourceBox.top)), width: sourceBox.width, height: sourceBox.height };
+  const carry = createMusicPersonNoteCarry(note, { ...pose, left: pose.left - shellBox.left, top: pose.top - shellBox.top });
+  const layer = document.createElement("div"); layer.className = "music-person-note-return"; layer.inert = true; layer.setAttribute("aria-hidden", "true");
+  Object.assign(layer.style, { position: "absolute", inset: "0", zIndex: "96", pointerEvents: "none", overflow: "hidden",
+    clipPath: "inset(" + Math.max(0, top - shellBox.top) + "px 0 " + Math.max(0, shellBox.bottom - bottom) + "px 0)" });
+  layer.append(carry);
+  const controller = new AbortController(), passage = { origin, targets: new Set(), animations: [], frame: 0, restored: false, destination: null, target: null };
+  const ownsEntry = () => history.state?.v3EntryId === entry && getRouteFromUrl().name === "music-people";
+  const owns = () => musicPersonNoteReturn === passage && ownsEntry() && v3RouteContext === (passage.destination || sourceContext);
+  const commit = () => { if (!passage.restored && owns()) { passage.restored = true; restore(); passage.destination = v3RouteContext; } };
+  const clean = () => {
+    if (musicPersonNoteReturn !== passage) return;
+    musicPersonNoteReturn = null; controller.abort(); cancelAnimationFrame(passage.frame);
+    passage.animations.forEach(animation => animation.cancel()); layer.remove(); note.style.visibility = sourceVisibility;
+    passage.targets.forEach(target => { target.style.visibility = ""; }); syncMusicPeopleEchoes();
+  };
+  const finish = () => { try { commit(); } finally { clean(); } };
+  const watch = () => {
+    if (!owns() || (passage.target && !passage.target.isConnected)) { clean(); return; }
+    passage.frame = requestAnimationFrame(watch);
+  };
+  const sourceVisibility = note.style.visibility;
+  musicPersonNoteReturn = passage; note.style.visibility = "hidden"; shell.append(layer); passage.frame = requestAnimationFrame(watch);
+  const signal = controller.signal;
+  window.addEventListener("popstate", clean, { capture: true, signal }); window.addEventListener("pagehide", finish, { signal });
+  window.addEventListener("resize", finish, { signal }); window.visualViewport?.addEventListener("resize", finish, { signal });
+  reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) finish(); }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) finish(); }, { signal });
+  for (const type of ["click", "keydown"]) shell.addEventListener(type, event => {
+    if (event.target.closest?.("[data-prototype-engine-return], [data-shell-back]") && (type === "click" || ["Enter", " "].includes(event.key))) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, { capture: true, signal });
+  const play = (node, frames, duration, easing) => {
+    const animation = node.animate(frames, { duration, easing, fill: "both" }); passage.animations.push(animation); animation.finished.catch(() => {}); return animation.finished;
+  };
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  async function run() {
+    const peers = [...personDetail.querySelectorAll("[data-person-note], [data-person-resonance], [data-person-legacy]")];
+    const base = Number(getComputedStyle(carry).opacity) || 1;
+    await Promise.all([...peers.map(peer => play(peer, [{ opacity: getComputedStyle(peer).opacity }, { opacity: 0 }], 160, "ease-in")),
+      play(carry, [{ opacity: wasVisible ? base : 0 }, { opacity: 1 }, { opacity: base }], 160, "ease-in-out")]);
+    if (!owns()) return clean(); commit();
+    const deadline = performance.now() + 800;
+    do { await nextFrame(); } while (owns() && passage.destination.pending && performance.now() < deadline);
+    if (!owns() || passage.destination.pending || passage.destination.uiReady !== true || passage.destination.snapshot?.entry !== entry
+      || document.activeElement?.id !== origin.control || musicPeoplePresentationMode !== "score"
+      || getMusicPersonNoteUIKey(passage.destination.snapshot.ui) !== origin.ui
+      || Math.abs(musicPeopleList.scrollTop - savedScroll.top) > 1 || Math.abs(musicPeopleList.scrollLeft - savedScroll.left) > 1) return clean();
+    const scene = musicPeopleList.querySelector("[data-music-people-echoes]"), session = musicPeopleEchoController;
+    if (!scene || getMusicPersonNotePopulationKey(scene._echoRows) !== origin.fingerprint || !session || session.width !== origin.width) return clean();
+    const slot = session.lanes.flatMap(lane => lane.slots).find(item => item.button?.id === origin.control && item.ordinal === origin.ordinal && item.record?.key === origin.key);
+    if (!slot || JSON.stringify(slot.record.descriptor) !== origin.descriptor) return clean();
+    const phase = slot.animation ? Number(slot.animation.currentTime || 0) / slot.duration : slot.progress || 0;
+    if (Math.abs(phase - savedSlot.progress) > .0001) return clean();
+    const target = slot.button.querySelector("[data-signature-id]"), bounds = target?.getBoundingClientRect(), root = musicPeopleList.getBoundingClientRect();
+    if (!bounds?.width || !bounds.height || bounds.left < root.left || bounds.right > root.right || bounds.top < root.top || bounds.bottom > root.bottom) return clean();
+    const paint = target.querySelector("svg")?.getBoundingClientRect();
+    if (!paint?.width || !paint.height) return clean();
+    passage.target = target; passage.targets.add(target); target.style.visibility = "hidden";
+    await play(carry, [{ transform: "none" }, { transform: "translate(" + (paint.left + paint.width / 2 - pose.left - pose.width / 2) + "px," +
+      (paint.top + paint.height / 2 - pose.top - pose.height / 2) + "px) scale(" + paint.width / pose.width + ")" }], 320, "cubic-bezier(.2,.7,.2,1)");
+    clean();
+  }
+  run().catch(() => { if (owns()) finish(); else clean(); });
+  return true;
+}
+
 // Local selection cue; the Shell remains the route/history owner.
 function enterMusicPersonNote(person, trigger) {
   if (getRouteFromUrl().name !== "music-people" || musicPersonSelection?.pending) return;
   trigger?.focus({ preventScroll: true });
   const signature = trigger?.querySelector(".music-people-note");
   const selection = { pending: true, context: v3RouteContext, id: getMusicPeopleSignatureDescriptor(person).id,
-    rect: signature?.getBoundingClientRect(), at: performance.now() };
+    rect: signature?.getBoundingClientRect(), at: performance.now(), origin: captureMusicPersonNoteOrigin(person, trigger) };
   musicPersonSelection = selection;
   const go = () => {
     if (musicPersonSelection !== selection || v3RouteContext !== selection.context || getRouteFromUrl().name !== "music-people") { selection.pending = false; selection.sourceAnimation?.cancel(); if (musicPersonSelection === selection) musicPersonSelection = null; return; }
@@ -16346,6 +16509,7 @@ function createMusicPeopleEchoToken(record, slotIndex) {
     name.style.setProperty("--echo-name-opacity", "0");
   }
   const note = createMusicPeopleEchoNote(descriptor);
+  holdMusicPersonReturnTarget(note, echo.id);
   echo._echoNoteEffect = note._echoNoteEffect;
   echo.append(note, name);
   echo.addEventListener("click", () => {
@@ -16653,7 +16817,7 @@ function startMusicPeopleEchoes() {
       if (slot.button?._echoNoteEffect) slot.button._echoNoteEffect.arrivalTime = 0;
     }));
     session.lanes.forEach(lane => {
-      const run = !session.static && ownsView() && !musicPeopleTuningOpen && lane.visible && !interacting(lane) && !session.pendingResize;
+      const run = !session.static && ownsView() && !musicPeopleTuningOpen && lane.visible && !interacting(lane) && !session.pendingResize && !isMusicPersonNoteReturnHeld(visit.entry);
       if (run !== lane.running) {
         lane.running = run;
         lane.node.dataset.echoState = run ? "running" : "paused";
@@ -16673,6 +16837,11 @@ function startMusicPeopleEchoes() {
           updateNameEffect(lane, slot, viewport, now);
         }
       }));
+    }
+    if (isMusicPersonNoteReturnHeld(visit.entry) && ownsView()) {
+      refreshAccess();
+      if (v3RouteContext.entry === visit.entry && v3RouteContext.pending && session.lanes.some(lane => lane.slots.some(slot =>
+        slot.accessible && slot.button?.id === musicPersonNoteReturn.origin.control))) notifyV3ResumeReady();
     }
     if (schedule) ensureTick();
   };

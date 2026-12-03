@@ -317,7 +317,7 @@ test('reduced and no-WAAPI selections do not retain a future handoff that can re
   for (const reduced of [true, false]) {
     let navigated = 0;
     const person = { personId: 'one' };
-    const ctx = vm.createContext({ musicPersonSelection: null, v3RouteContext: {}, reducedMotion: { matches: reduced },
+    const ctx = vm.createContext({ captureMusicPersonNoteOrigin:()=>null, musicPersonSelection: null, v3RouteContext: {}, reducedMotion: { matches: reduced },
       getRouteFromUrl: () => ({ name: 'music-people' }), getMusicPeopleSignatureDescriptor: () => ({ id: '1' }),
       performance: { now: () => 100 }, getMusicPeopleIndexCollection: () => [person],
       getMusicPeopleRouteId: row => row.personId, getMusicPersonRouteUrl: id => '/music/people/' + id,
@@ -428,7 +428,7 @@ test('retained Resonance wrapper follows late no-band/populated/no-band data wit
   Object.assign(f.ctx, { document: { ...f.ctx.document, activeElement: body, body }, personDetail: root, v3RouteContext: { entry: 'visit' },
     disconnectMusicPersonTaggedShowHydrationObserver() {}, musicPersonTaggedShowHydrationToken: 1,
     createMusicPersonPillList: () => f.node('div'), createMusicPersonArchiveBlock: () => f.node('dl'),
-    createMusicPersonEmptyState: () => f.node('p'), hydrateMusicPersonTaggedShowPhotos() {},
+    createMusicPersonEmptyState: () => f.node('p'), rememberMusicPersonNoteOrigin() {}, hydrateMusicPersonTaggedShowPhotos() {},
     startMusicPersonIdentityMotion() {}, toggleMusicPersonShowCard() {} });
   load(f.ctx, 'renderMusicPersonDetail');
   const data = { state: 'ready', personId: '1', name: 'Person', aliases: [], taggedShows: [], associatedBands: [], archiveRows: [] };
@@ -603,7 +603,7 @@ test('same-entry Legacy enrichment preserves expansion, fresh entry collapses, a
     createMusicPersonPillList: () => Object.assign(f.node('div'), { className: 'person-detail-pill-list' }),
     createMusicPersonArchiveBlock: () => f.node('dl'),
     renderMusicPersonConnections: () => Object.assign(f.node('section'), { dataset: { personResonance: '' } }),
-    hydrateMusicPersonTaggedShowPhotos() {},
+    rememberMusicPersonNoteOrigin() {}, hydrateMusicPersonTaggedShowPhotos() {},
     musicShowsSetsRequest: null, musicShowsSetsDataState: 'live', musicPeopleIndexDataState: 'live',
     musicBandsIndex: { dataset: { bandsDataState: 'live' } }, musicPersonDetailArchiveRequests: new Map(),
     normalizeMusicPersonId: String, v3Text: value => value || '', getComputedStyle: () => ({ visibility: 'visible' }) });
@@ -872,7 +872,7 @@ test('ready Note has no upper Back and metadata enrichment retains the archive h
   const f = archivePresentationFixture();
   Object.assign(f.ctx, { personDetail: f.root,
     stopMusicPersonIdentityMotion() {}, startMusicPersonIdentityMotion() {},
-    disconnectMusicPersonTaggedShowHydrationObserver() {}, hydrateMusicPersonTaggedShowPhotos() {},
+    disconnectMusicPersonTaggedShowHydrationObserver() {}, rememberMusicPersonNoteOrigin() {}, hydrateMusicPersonTaggedShowPhotos() {},
     getMusicPeopleSignatureDescriptor: () => ({}),
     createMusicPeopleEchoNote: () => { const note = f.node('span'), svg = f.node('svg');
       svg.style = { setProperty() {} }; note.append(svg); return note; },
@@ -1431,4 +1431,203 @@ test('Legacy-only load and intersection wake keeps the queued RAF and active Ide
   assert(f.alpha('name') > before, 'the full elapsed Identity interval is retained');
   assert(Math.abs(f.alpha('labels') - .5) < 1e-9);
   f.ctx.musicPersonIdentityMotion.dispose();
+});
+
+
+function noteReturnFixture(options = {}) {
+  const frames=new Map(),animations=[],events={},motionEvents={},shellEvents={},visibilityEvents={};let clock=0,serial=0,restores=0,syncs=0;
+  const document={hidden:false,activeElement:null};
+  const matches=(node,selector)=>selector.split(',').some(part=>{const s=part.trim();if(s==='*')return true;if(s[0]==='.')return node.className.split(/\s+/).includes(s.slice(1));if(s[0]==='['){const name=s.slice(1,-1).split('=')[0];return node.hasAttribute(name);}return node.tag===s;});
+  function node(tag){
+    const n={tag,id:'',className:'',dataset:{},attributes:{},style:{},children:[],parentElement:null,isConnected:true,clientTop:0,clientHeight:714,scrollTop:0,scrollLeft:0,
+      append(...children){for(const child of children){child.parentElement=this;this.children.push(child);}},remove(){this.isConnected=false;if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(child=>child!==this);},
+      setAttribute(k,v){if(k==='id')this.id=String(v);this.attributes[k]=String(v);if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=String(v);},
+      getAttribute(k){return k==='id'?this.id||null:this.attributes[k]??null;},hasAttribute(k){return k==='id'?!!this.id:k in this.attributes;},removeAttribute(k){delete this.attributes[k];if(k==='id')this.id='';},
+      querySelectorAll(selector){const result=[];const visit=x=>{x.children.forEach(child=>{if(matches(child,selector))result.push(child);visit(child);});};visit(this);return result;},querySelector(selector){return this.querySelectorAll(selector)[0]||null;},
+      cloneNode(deep){const copy=node(this.tag);copy.id=this.id;copy.className=this.className;copy.dataset={...this.dataset};copy.attributes={...this.attributes};copy.style={...this.style};if(deep)this.children.forEach(child=>copy.append(child.cloneNode(true)));return copy;},
+      getBoundingClientRect(){return this.box||{left:0,top:0,right:0,bottom:0,width:0,height:0};},
+      animate(keyframes,timing){let resolve;const a={node:this,keyframes,timing,canceled:false,finished:new Promise(done=>resolve=done),cancel(){this.canceled=true;},finish:()=>resolve()};animations.push(a);return a;}};
+    return n;
+  }
+  document.createElement=node;document.addEventListener=(type,fn)=>{visibilityEvents[type]=fn;};
+  const shell=node('div');shell.box={left:0,top:0,right:412,bottom:915,width:412,height:915};shell.addEventListener=(type,fn)=>{shellEvents[type]=fn;};
+  const engine=node('div');engine.setAttribute('data-portfolio-engine','');engine.box={top:830};shell.append(engine);
+  const detail=node('article');detail.box={left:8,top:100,right:404,bottom:814,width:396,height:714};detail.scrollTop=options.scrolled?1000:0;detail.setAttribute('aria-hidden','false');
+  const hero=node('section');hero.setAttribute('data-person-note','');const resonance=node('section');resonance.setAttribute('data-person-resonance','');const legacy=node('section');legacy.setAttribute('data-person-legacy','');detail.append(hero,resonance,legacy);
+  const note=node('span');note.dataset.signatureId='1';note.style.opacity='.72';note.box={left:150,top:options.scrolled?-900:150,right:262,bottom:options.scrolled?-788:262,width:112,height:112};note.setAttribute('data-person-signature','');hero.append(note);
+  const svg=node('svg'),defs=node('defs'),glyph=node('g'),path=node('path'),gradient=node('linearGradient'),mask=node('mask'),use=node('use'),shine=node('rect');
+  glyph.id='glyph-original';path.setAttribute('d','M10 20L30 40');path.setAttribute('stroke','#e1c596');glyph.append(path);gradient.id='gradient-original';mask.id='mask-original';use.setAttribute('href','#glyph-original');mask.append(use);defs.append(gradient,mask);shine.setAttribute('fill','url(#gradient-original)');shine.setAttribute('mask','url(#mask-original)');svg.append(defs,glyph,shine);note.append(svg);
+  const list=node('div');list.box={left:8,top:100,right:404,bottom:814,width:396,height:714};list.scrollTop=12;list.scrollLeft=0;
+  const scene=node('section');scene.setAttribute('data-music-people-echoes','');scene._echoRows=[{id:'1'}];list.append(scene);
+  const button=node('button');button.id='music-people-echo-id-1';const target=node('span');target.setAttribute('data-signature-id','1');target.dataset.signatureId='1';target.box={left:45,top:250,right:109,bottom:314,width:64,height:64};const targetSvg=node('svg');targetSvg.box={...target.box};target.append(targetSvg);button.append(target);scene.append(button);
+  const descriptor={version:1,id:'1',color:'#e1c596',role:'universal',seed:42};
+  const ui={query:'',letter:'',category:'all',instrument:'all',mode:'score',focus:button.id};
+  const snapshot={version:1,entry:'chorus-entry',url:'/music/people',ui,scroll:[{key:'[data-music-people-list]',top:12,left:0}]};
+  const fingerprint=JSON.stringify(['id:1']),visit={entry:'chorus-entry',order:['id:1'],memory:{entry:'chorus-entry',slots:[{key:'id:1',ordinal:3,progress:.5,released:false}]}};
+  const origin={sourceEntry:'chorus-entry',sourceUrl:'/music/people',control:button.id,id:'1',descriptor:JSON.stringify(descriptor),fingerprint,visit,key:'id:1',ordinal:3,width:380,
+    ui:JSON.stringify(['','','all','all','score']),detailEntry:'detail-entry'};
+  const slot={button,record:{key:'id:1',descriptor},ordinal:3,animation:{currentTime:500},duration:1000};
+  const sourceContext={entry:'detail-entry',route:{name:'person-detail'}},destination={entry:'chorus-entry',route:{name:'music-people'},snapshot,pending:!!options.pending,uiReady:options.uiReady!==false};
+  const history={state:{v3EntryId:'chorus-entry',v3Resume:snapshot}};
+  const window={addEventListener(type,fn,{signal}={}){events[type]=fn;signal?.addEventListener('abort',()=>{if(events[type]===fn)delete events[type];});},visualViewport:null};
+  const ctx=vm.createContext({Map,Set,JSON,Number,Math,Promise,AbortController,document,window,history,shell,personDetail:detail,musicPeopleList:list,
+    v3RouteContext:sourceContext,v3ResumeSnapshots:new Map(),v3ResumeKey:(entry,url)=>entry+'|'+url,V3_RESUME_VERSION:1,
+    musicPersonNoteOrigins:new Map([['detail-entry',origin]]),musicPersonNoteReturn:null,musicPersonNoteReturnSequence:0,musicPeopleEchoVisits:new Map([[JSON.stringify(['chorus-entry',fingerprint]),visit]]),
+    musicPeopleIndexLoaded:true,musicPeopleIndexDataState:'live',musicPeopleIndexRequest:null,musicPeoplePresentationMode:'score',
+    musicPeopleEchoController:{width:380,lanes:[{slots:[slot]}]},getMusicPeopleEchoPopulation:()=>[{key:'id:1',descriptor,person:{personId:'person-one'}}],
+    reducedMotion:{matches:!!options.reduced,addEventListener(type,fn){motionEvents[type]=fn;}},getRouteFromUrl:()=>({name:'music-people',canonicalUrl:'/music/people'}),
+    performance:{now:()=>clock},getComputedStyle:node=>({opacity:node.style.opacity||'1',color:'#e1c596'}),
+    requestAnimationFrame(fn){frames.set(++serial,fn);return serial;},cancelAnimationFrame:id=>frames.delete(id),syncMusicPeopleEchoes(){syncs++;}});
+  ['getMusicPersonNotePopulationKey','getMusicPersonNoteUIKey','createMusicPersonNoteCarry','holdMusicPersonReturnTarget','isMusicPersonNoteReturnHeld','startMusicPersonNoteReturn'].forEach(name=>load(ctx,name));
+  const restore=()=>{restores++;ctx.v3RouteContext=destination;document.activeElement=options.focus===false?{}:button;ctx.holdMusicPersonReturnTarget(target,button.id);};
+  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+  return {ctx,node,document,shell,detail,note,svg,hero,list,scene,button,target,descriptor,snapshot,visit,origin,slot,sourceContext,destination,history,animations,frames,events,motionEvents,shellEvents,visibilityEvents,
+    start:(source={name:'person-detail'},targetRoute={name:'music-people',canonicalUrl:'/music/people'})=>ctx.startMusicPersonNoteReturn(source,targetRoute,history.state,restore),
+    get restores(){return restores;},get syncs(){return syncs;},
+    async finish(ms){animations.filter(a=>a.timing.duration===ms&&!a.canceled).forEach(a=>a.finish());await flush();},
+    async frame(){clock+=16;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(clock));await flush();},flush};
+}
+
+test('Score note origin is read from the exact existing visit, binds slow verified Detail independently of flight age, and never invents Directory origins',()=>{
+  const f=noteReturnFixture(),ctx=f.ctx;ctx.v3RouteContext={entry:'chorus-entry',url:'/music/people'};ctx.musicPeoplePresentationMode='score';
+  ctx.activeMusicPeopleSearch='';ctx.activeMusicPeopleLetterFilter='';ctx.activeMusicPeopleCategoryFilter='all';ctx.activeMusicPeopleInstrumentFilter='all';
+  ctx.getMusicPeopleSignatureDescriptor=()=>f.descriptor;ctx.musicPersonSelection=null;ctx.getRouteFromUrl=()=>({name:'music-people'});ctx.musicPeopleEchoController.lanes[0].slots[0].record.person={personId:'person-one'};
+  ['captureMusicPersonNoteOrigin','rememberMusicPersonNoteOrigin'].forEach(name=>load(ctx,name));
+  const receipt=ctx.captureMusicPersonNoteOrigin({personId:'person-one'},f.button);assert(receipt);assert.equal(receipt.visit,f.visit);assert.equal(receipt.ordinal,3);
+  ctx.musicPeoplePresentationMode='directory';assert.equal(ctx.captureMusicPersonNoteOrigin({},f.button),null);ctx.musicPeoplePresentationMode='score';
+  ctx.musicPersonSelection={origin:receipt,at:-100000};ctx.v3RouteContext={entry:'actual-detail-entry'};ctx.getRouteFromUrl=()=>({name:'person-detail'});ctx.getShellHistoryOrigin=()=>'/music/people';ctx.window.history={state:{fromPeopleIndex:true}};
+  ctx.rememberMusicPersonNoteOrigin({});assert.equal(ctx.musicPersonNoteOrigins.get('actual-detail-entry').sourceEntry,'chorus-entry');
+  ctx.getShellHistoryOrigin=()=>'/music/bands/trawl';ctx.v3RouteContext={entry:'other-detail-entry'};ctx.rememberMusicPersonNoteOrigin({});assert.equal(ctx.musicPersonNoteOrigins.has('other-detail-entry'),false);
+});
+
+test('return carry preserves exact glyph/color paint with unique SVG references and a bounded scrolled pose without scroll writes',()=>{
+  const f=noteReturnFixture({scrolled:true}),oldTop=f.detail.scrollTop;assert.equal(f.start(),true);
+  const layer=f.shell.querySelector('.music-person-note-return'),carry=layer.children[0];assert.equal(f.detail.scrollTop,oldTop);
+  assert.equal(carry.style.top,'112px');assert.equal(carry.style.color,'#e1c596');assert.equal(carry.querySelector('path').getAttribute('d'),'M10 20L30 40');
+  const ids=new Set(carry.querySelectorAll('*').map(node=>node.id).filter(Boolean));assert.equal(ids.size,3);assert(!ids.has('glyph-original'));
+  assert(ids.has(carry.querySelector('use').getAttribute('href').slice(1)));
+  for(const attr of ['fill','mask'])assert(ids.has(carry.querySelector('rect').getAttribute(attr).slice(5,-1)));
+  assert.equal(f.note.style.visibility,'hidden');f.events.popstate();assert.equal(f.ctx.musicPersonNoteReturn,null);assert.equal(f.detail.scrollTop,oldTop);
+});
+
+test('reverse return uses160 departure then320 flight only after successful exact snapshot/focus/scroll/slot proof, releases hold into normal focus semantics',async()=>{
+  const f=noteReturnFixture();const order=f.visit.order,slots=JSON.stringify(f.visit.memory.slots);assert.equal(f.start(),true);assert.equal(f.ctx.isMusicPersonNoteReturnHeld('chorus-entry'),true);
+  await f.finish(160);assert.equal(f.restores,1);assert.equal(f.target.style.visibility,'hidden');assert.equal(f.animations.filter(a=>a.timing.duration===320).length,0);
+  await f.frame();const flight=f.animations.find(a=>a.timing.duration===320);assert(flight);assert.equal(flight.timing.easing,'cubic-bezier(.2,.7,.2,1)');
+  assert.equal(f.document.activeElement,f.button);assert.equal(f.visit.order,order);assert.equal(JSON.stringify(f.visit.memory.slots),slots);assert.equal(f.slot.animation.currentTime,500);
+  await f.finish(320);assert.equal(f.ctx.musicPersonNoteReturn,null);assert.equal(f.target.style.visibility,'');assert.equal(f.restores,1);assert.equal(f.syncs,1);
+});
+
+test('Directory/other origin, absent proof, changed population and reduced motion retain standard Shell Back',()=>{
+  for(const change of [f=>f.snapshot.ui.mode='directory',f=>f.ctx.musicPersonNoteOrigins.clear(),f=>f.ctx.musicPeopleEchoVisits.clear(),f=>f.ctx.reducedMotion.matches=true,f=>f.snapshot.ui.focus='other',f=>f.visit.memory.slots[0].released=true]){
+    const f=noteReturnFixture();change(f);assert.equal(f.start(),false);assert.equal(f.restores,0);assert.equal(f.animations.length,0);
+  }
+  const other=noteReturnFixture();assert.equal(other.start({name:'person-detail'},{name:'band-detail',canonicalUrl:'/music/bands/trawl'}),false);
+});
+
+test('pending deadline or failed focus/scroll/slot proof never starts a fabricated return flight',async()=>{
+  for(const change of [f=>f.destination.uiReady=false,f=>f.document.activeElement={},f=>f.list.scrollTop=99,f=>f.slot.animation.currentTime=700,f=>f.ctx.musicPeopleEchoController.width=300,f=>f.scene._echoRows=[]]){
+    const f=noteReturnFixture();assert(f.start());await f.finish(160);change(f);
+    if(f.scene._echoRows.length===0)f.ctx.getMusicPeopleEchoPopulation=()=>[];
+    await f.frame();assert.equal(f.animations.filter(a=>a.timing.duration===320).length,0);assert.equal(f.ctx.musicPersonNoteReturn,null);assert.equal(f.target.style.visibility,'');assert.equal(f.restores,1);
+  }
+});
+
+test('return interruptions, target replacement, repeated Engine Back and dynamic reduction clean every carry/hold without stale navigation',async()=>{
+  const interrupted=noteReturnFixture();interrupted.start();interrupted.events.popstate();await interrupted.finish(160);assert.equal(interrupted.restores,0);assert.equal(interrupted.ctx.musicPersonNoteReturn,null);
+  const f=noteReturnFixture();f.start();let prevented=0,stopped=0;f.shellEvents.click({target:{closest:()=>({})},preventDefault(){prevented++;},stopImmediatePropagation(){stopped++;}});assert.equal(prevented,1);assert.equal(stopped,1);
+  await f.finish(160);await f.frame();f.target.isConnected=false;const replacement=f.node('span');replacement.dataset.signatureId='1';f.ctx.holdMusicPersonReturnTarget(replacement,f.button.id);assert.equal(replacement.style.visibility,'hidden');await f.frame();
+  assert.equal(f.ctx.musicPersonNoteReturn,null);assert.equal(replacement.style.visibility,'');assert.equal(f.restores,1);
+  const reduced=noteReturnFixture();reduced.start();reduced.ctx.reducedMotion.matches=true;reduced.motionEvents.change();assert.equal(reduced.restores,1);assert.equal(reduced.ctx.musicPersonNoteReturn,null);assert.equal(reduced.syncs,1);
+});
+
+
+test('late documented-role changes invalidate the consumed-flight origin receipt and preserve standard Back fallback',()=>{
+  const f=noteReturnFixture();f.ctx.musicPersonSelection=null;f.ctx.getRouteFromUrl=()=>({name:'person-detail'});
+  let changed=false;f.ctx.getMusicPeopleSignatureDescriptor=()=>changed?{...f.descriptor,role:'guitar'}:f.descriptor;
+  load(f.ctx,'rememberMusicPersonNoteOrigin');f.ctx.rememberMusicPersonNoteOrigin({});assert.equal(f.ctx.musicPersonNoteOrigins.get('detail-entry'),f.origin);
+  changed=true;f.ctx.rememberMusicPersonNoteOrigin({});assert.equal(f.ctx.musicPersonNoteOrigins.has('detail-entry'),false);
+});
+
+test('a partially clipped Detail Signature keeps its exact measured carry pose and usable clip without a scroll jump',()=>{
+  const f=noteReturnFixture();f.note.box={left:150,top:50,right:262,bottom:162,width:112,height:112};f.detail.scrollTop=85;
+  assert.equal(f.start(),true);const layer=f.shell.querySelector('.music-person-note-return'),carry=layer.children[0];
+  assert.equal(carry.style.top,'50px');assert.equal(carry.style.left,'150px');assert.equal(layer.style.clipPath,'inset(100px 0 101px 0)');assert.equal(f.detail.scrollTop,85);
+  f.events.popstate();assert.equal(f.ctx.musicPersonNoteReturn,null);
+});
+
+
+test('unrelated adjacent Back never reads unmounted Person DOM and malformed/stale return memory falls back safely',()=>{
+  const ctx=vm.createContext({personDetail:null});load(ctx,'startMusicPersonNoteReturn');
+  assert.equal(ctx.startMusicPersonNoteReturn({name:'band-detail'},{name:'music-people'},null,()=>{}),false);
+  assert.equal(ctx.startMusicPersonNoteReturn({name:'person-detail'},{name:'music-venues'},null,()=>{}),false);
+  for(const change of [f=>f.origin.visit=null,f=>f.visit.memory.slots=null,f=>f.visit.memory.slots=[null],f=>f.snapshot.scroll={},f=>f.ctx.personDetail=null]){
+    const f=noteReturnFixture();change(f);assert.equal(f.start(),false);assert.equal(f.animations.length,0);
+  }
+});
+
+
+test('held Score visibility refresh makes only fully visible notes accessible and wakes the existing pending resume without moving lanes', () => {
+  const controller = source.slice(source.indexOf('function startMusicPeopleEchoes() {'));
+  const piece = (from, to) => { const start = controller.indexOf(from), end = controller.indexOf(to, start); assert(start >= 0 && end > start); return controller.slice(start, end); };
+  const viewport = { left: 8, right: 404, top: 100, bottom: 814 };
+  let held = true, owned = true, wakes = 0, plays = 0, pauses = 0;
+  const document = { activeElement: null };
+  const makeSlot = (id, bounds) => ({ accessible: null, captionVisible: false,
+    button: { id, inert: true, tabIndex: -1, attributes: {}, getBoundingClientRect: () => bounds,
+      setAttribute(key, value) { this.attributes[key] = value; }, toggleAttribute() {},
+      focus() { if (!this.inert) document.activeElement = this; } },
+    animation: { currentTime: 500, playState: 'paused', play() { plays++; this.playState = 'running'; }, pause() { pauses++; this.playState = 'paused'; } }
+  });
+  const visible = makeSlot('saved-note', { left: 45, right: 157, top: 250, bottom: 346 });
+  const clipped = makeSlot('clipped-note', { left: -20, right: 92, top: 450, bottom: 546 });
+  const below = makeSlot('below-note', { left: 45, right: 157, top: 780, bottom: 876 });
+  const lane = { visible: false, running: false, node: { dataset: {} }, slots: [visible, clipped, below] };
+  const session = { static: false, lanes: [lane], pendingResize: false };
+  const context = { entry: 'chorus-entry', pending: true };
+  const ctx = vm.createContext({ session, document, visit: { entry: 'chorus-entry' }, v3RouteContext: context,
+    musicPersonNoteReturn: { origin: { control: 'saved-note' } },
+    musicPeopleList: { clientLeft: 0, clientTop: 0, getBoundingClientRect: () => viewport },
+    performance: { now: () => 100 }, musicPeopleTuningOpen: false, alive: () => true, busy: () => false,
+    ownsView: () => owned, interacting: () => false, notePresentationActive: () => true,
+    isMusicPersonNoteReturnHeld: () => held, pauseNoteEffect() {}, updateNoteEffect() {}, updateNameEffect() {},
+    ensureTick() {}, recycle() { assert.fail('held lane must not recycle'); },
+    notifyV3ResumeReady() { wakes++; visible.button.focus(); }
+  });
+  vm.runInContext(piece('  const setAccessible = ', '  const notePresentationActive = ') +
+    piece('  const refreshAccess = ', '  function tick()') +
+    piece('  session.sync = (schedule = true)', '  let laneObserver = null;'), ctx);
+  session.sync();
+  assert.equal(visible.button.inert, true); assert.equal(wakes, 0);
+  // This is the real lane-observer sequence: update visibility, then session.sync().
+  lane.visible = true; session.sync();
+  assert.equal(visible.button.inert, false); assert.equal(visible.button.tabIndex, 0);
+  assert.equal(visible.button.attributes['aria-hidden'], 'false');
+  assert.equal(clipped.button.inert, true); assert.equal(below.button.inert, true);
+  assert.equal(wakes, 1); assert.equal(document.activeElement, visible.button);
+  assert.equal(lane.running, false); assert.equal(plays, 0); assert.equal(pauses, 0);
+  assert.deepEqual(lane.slots.map(slot => slot.animation.currentTime), [500, 500, 500]);
+  context.pending = false; session.sync(); assert.equal(wakes, 1);
+  owned = false; context.pending = true; session.sync(); assert.equal(wakes, 1);
+  owned = true; context.entry = 'another-entry'; session.sync(); assert.equal(wakes, 1);
+  held = false; lane.visible = false; session.sync(); assert.equal(wakes, 1);
+});
+
+
+test('reverse flight lands on the actual depth-scaled SVG paint for smaller and larger notes without mutating its root or deck', async () => {
+  for (const depth of [.96, 1.04]) {
+    const f = noteReturnFixture(), root = { ...f.target.box }, memory = JSON.stringify(f.visit.memory), order = f.visit.order;
+    const size = root.width * depth, inset = (root.width - size) / 2;
+    const paint = { left: root.left + inset, top: root.top + inset, right: root.right - inset, bottom: root.bottom - inset, width: size, height: size };
+    f.target.querySelector('svg').box = paint;
+    assert(f.start()); await f.finish(160); await f.frame();
+    const flight = f.animations.find(animation => animation.timing.duration === 320); assert(flight);
+    const match = /^translate\(([^,]+)px,([^p]+)px\) scale\(([^)]+)\)$/.exec(flight.keyframes[1].transform); assert(match);
+    const [, x, y, scale] = match.map(Number);
+    const landed = { left: 206 + x - 112 * scale / 2, top: 206 + y - 112 * scale / 2, width: 112 * scale, height: 112 * scale };
+    for (const key of ['left', 'top', 'width', 'height']) assert(Math.abs(landed[key] - paint[key]) < 1e-9, key + ' at depth ' + depth);
+    assert.deepEqual(f.target.box, root); assert.equal(JSON.stringify(f.visit.memory), memory); assert.equal(f.visit.order, order);
+    assert.equal(f.slot.animation.currentTime, 500); assert.equal(flight.timing.easing, 'cubic-bezier(.2,.7,.2,1)');
+    await f.finish(320); assert.equal(f.target.style.visibility, ''); assert.deepEqual(f.target.box, root);
+  }
 });

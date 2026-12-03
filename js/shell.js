@@ -9805,6 +9805,10 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
       restore();
       return;
     }
+    if (isAdjacentBack && startMusicPersonNoteReturn(shellRenderedRoute, targetRoute, historyState, restore)) {
+      cancelShellBackSweep();
+      return;
+    }
     if (isAdjacentBack && startHarmonyVenueReturn(shellRenderedRoute, targetRoute, historyState, restore)) {
       cancelShellBackSweep();
       return;
