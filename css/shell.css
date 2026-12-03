@@ -13615,15 +13615,7 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 
 /* Harmony-only Veil. Existing Pillar entry phases and keyframes stay intact. */
-@property --veil-opening {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
 .zhento-ethereal-veil {
-  /* Keep one composited overlay from manifestation through the final fade. */
-  opacity: 1;
-  will-change: opacity;
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -13646,14 +13638,27 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 .zhento-ethereal-veil__cover {
   inset: 0;
-  /* The mask is closed from mount; only its opening changes after destination readiness. */
+  /* One ingress opacity owner; no nested whole-field fade during emergence. */
   will-change: opacity;
+}
+.zhento-ethereal-veil__curtain {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
   background:
     radial-gradient(ellipse 32% 52% at 47% 45%, rgb(187 218 238 / .62), transparent 73%),
     radial-gradient(ellipse 25% 70% at 14% 16%, rgb(var(--veil-origin) / .65), transparent 74%),
     radial-gradient(ellipse 28% 64% at 91% 94%, rgb(var(--veil-destination) / .35), transparent 76%),
     linear-gradient(119deg, #15152f 6%, #392c68 31%, #202840 43%, #52657d 48%, #18333c 58%, #131a2b 78%);
+  /* Fixed, overlapping masks: no gradient stop or mask geometry changes per frame. */
+  -webkit-mask-image: radial-gradient(ellipse 50% 72% at 100% 45%, transparent 90%, #000 100%);
+  mask-image: radial-gradient(ellipse 50% 72% at 100% 45%, transparent 90%, #000 100%);
+  -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+}
+.zhento-ethereal-veil__curtain + .zhento-ethereal-veil__curtain {
+  -webkit-mask-image: radial-gradient(ellipse 44% 72% at 0% 45%, transparent 90%, #000 100%);
+  mask-image: radial-gradient(ellipse 44% 72% at 0% 45%, transparent 90%, #000 100%);
 }
 .zhento-ethereal-veil__destination {
   inset: -15%;

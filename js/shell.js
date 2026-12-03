@@ -6134,7 +6134,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
       </linearGradient></defs>
       ${plane.streams.map(stream => `<g class="zhento-ethereal-veil__strand" stroke-dasharray="${stream.length} 2">
-        <path class="zhento-ethereal-veil__ribbon" d="${strands[stream.path]}" pathLength="1" stroke-width="${stream.ribbon}"/>
+        ${plane.name === "far" ? "" : `<path class="zhento-ethereal-veil__ribbon" d="${strands[stream.path]}" pathLength="1" stroke-width="${stream.ribbon}"/>`}
         <path d="${strands[stream.path]}" pathLength="1" stroke="url(#${gradient})" stroke-width="${stream.width}"/>
       </g>`).join("")}
     </svg>`;
@@ -6142,16 +6142,11 @@ function startZhentoEtherealVeil(entry, profile, promote) {
 
   const crossingSpan = Math.ceil(2 * Math.hypot(window.innerWidth * .53, window.innerHeight * .55));
   layer.style.setProperty("--veil-crossing-span", `${crossingSpan}px`);
-  layer.innerHTML = '<span class="zhento-ethereal-veil__cover"></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__light"></span>'
+  layer.innerHTML = '<span class="zhento-ethereal-veil__cover"><span class="zhento-ethereal-veil__curtain"></span><span class="zhento-ethereal-veil__curtain"></span></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__light"></span>'
     + `<div class="zhento-ethereal-veil__depth">${planeMarkup}</div>`;
   const [cover, destination, light, depth] = layer.children;
-  const hasAperture = typeof window.CSS?.registerProperty === "function";
-  // Allocate the closed mask before the first paint, never while exposing Harmony.
-  // Adding it at reveal changed the cover's paint layer during destination visibility release.
-  if (hasAperture) {
-    cover.style.setProperty("--veil-opening", "0%");
-    cover.style.maskImage = "radial-gradient(ellipse farthest-corner at 47% 45%, transparent calc(var(--veil-opening) - 14%), #000 var(--veil-opening))";
-  }
+  // The overlapping curved edges are rasterized once; reveal only translates their panels.
+  const curtains = [...cover.children];
   entry.layer = layer;
   shell.dataset.zhentoVeil = "true";
   shell.append(layer);
@@ -6196,6 +6191,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       return animation;
     };
     const flightDuration = ingress + timing.settlement + timing.dissipation;
+    const planeAppearances = [];
     planes.forEach((plane, index) => {
       const node = depth.children[index];
       // Only the three parent planes transform. Each fixed curve carries a light segment
@@ -6216,16 +6212,16 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       }));
 
       // Linear time keeps manifestation in the same first frames as the 150ms source departure.
-      fly(node, [
+      planeAppearances.push(fly(node, [
         { opacity: .025, color: origin },
         { opacity: plane.opacity * .3, color: origin, offset: .04 },
         { opacity: plane.opacity * .8, offset: .32 },
         { opacity: plane.opacity, color: arrival, offset: .68 },
         { opacity: plane.opacity, color: arrival },
-      ], { duration: flightDuration, easing: "linear" });
+      ], { duration: flightDuration, easing: "linear" }));
     });
     // The luminous point grows past the viewport, using the Home entry's expanding-light language.
-    fly(light, [
+    const illumination = fly(light, [
       { opacity: .025, transform: "translate(-50%, -50%) scale(.025)" },
       { opacity: .24, transform: "translate(-50%, -50%) scale(.09)", offset: .075 },
       { opacity: .52, transform: "translate(-50%, -50%) scale(.3)", offset: .4 },
@@ -6233,7 +6229,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: .88, transform: "translate(-50%, -50%) scale(1.12)" },
     ], { easing: "linear" });
     // Teal is present in the moving energy before crossing, rather than applied as an arrival wash.
-    fly(destination, [
+    const destinationTint = fly(destination, [
       { opacity: 0, transform: "translate3d(2%, 1%, 0) scale(.75)" },
       { opacity: .12, offset: .2 }, { opacity: .32, offset: .55 },
       { opacity: .62, transform: "translate3d(-1%, -1%, 0) scale(1.2)" },
@@ -6252,6 +6248,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     // A fully opaque, inset-zero layer is painted before any routing work.
     stage("covered");
     cover.style.opacity = "1";
+    coverage.cancel();
     const ready = await artworkReady;
     if (!current()) return;
     if (!ready) { fail(); return; }
@@ -6271,11 +6268,31 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         && musicNexusShell.getAttribute("aria-hidden") !== "true");
     } while (!settled && performance.now() < layoutDeadline);
     if (!settled) { fail(); return; }
-    await play(cover, [{ opacity: 1 }, { opacity: 1 }], timing.settlement).finished;
+    // Keep the existing covered settlement without another opacity effect on the backing.
+    await new Promise(resolve => {
+      const cleanup = entry.veilCleanup;
+      entry.veilCleanup = () => { cleanup(); resolve(); };
+      entry.timers.push(setTimeout(resolve, timing.settlement));
+    });
     if (!current()) return;
     // Keep the original perspective flight running; only its opacity yields to arrival.
     // Read current opacity once so even a delayed handoff cannot restart or flash the strands.
-    const planeOpacities = [...depth.children].map(node => getComputedStyle(node).opacity);
+    // Transfer the completed appearance tracks to inline values before their release tracks.
+    // Each property has one owner; perspective and strand travel continue uninterrupted.
+    const planeOpacities = [...depth.children].map((node, index) => {
+      const appearance = getComputedStyle(node);
+      const opacity = appearance.opacity;
+      node.style.opacity = opacity;
+      node.style.color = appearance.color;
+      planeAppearances[index].cancel();
+      return opacity;
+    });
+    light.style.opacity = ".88";
+    light.style.transform = "translate(-50%, -50%) scale(1.12)";
+    destination.style.opacity = ".62";
+    destination.style.transform = "translate3d(-1%, -1%, 0) scale(1.2)";
+    illumination.cancel();
+    destinationTint.cancel();
     const releases = [];
     const release = (node, frames, options) => {
       const animation = play(node, frames, timing.dissipation, options);
@@ -6290,18 +6307,13 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: Number(planeOpacities[index]) * .7, offset: .35 },
       { opacity: 0 },
     ], { easing: "cubic-bezier(.42,0,.2,1)" }));
-    // Open a feathered passage through the crossing point. Coverage stays opaque outside it;
-    // the destination is exposed spatially, not by fading the whole background.
-    if (hasAperture) {
-      release(cover, [
-        { "--veil-opening": "0%" },
-        { "--veil-opening": "120%", offset: .88 },
-        { "--veil-opening": "120%" },
-      ], { easing: "cubic-bezier(.3,0,.4,1)" });
-    } else {
-      // Older webviews keep H2's recoverable reveal when typed masks are unavailable.
-      release(cover, [{ opacity: 1 }, { opacity: 0 }]);
-    }
+    // Open the same luminous crossing with cached curved edges, not a repainted mask.
+    // The overlap is fully opaque at rest and both panels clear the viewport before cleanup.
+    curtains.forEach((curtain, index) => release(curtain, [
+      { transform: "translate3d(0, 0, 0)" },
+      { transform: `translate3d(${index ? 78 : -78}%, 0, 0)`, offset: .88 },
+      { transform: `translate3d(${index ? 78 : -78}%, 0, 0)` },
+    ], { easing: "cubic-bezier(.3,0,.4,1)" }));
     release(destination, [
       { opacity: .62, transform: "translate3d(-1%, -1%, 0) scale(1.2)" },
       { opacity: .22, offset: .5 },
@@ -6313,14 +6325,13 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: .12, transform: "translate(-50%, -50%) scale(2.55)", offset: .76 },
       { opacity: 0, transform: "translate(-50%, -50%) scale(3)" },
     ], { easing: "cubic-bezier(.3,0,.45,1)" });
-    const emergence = release(layer, [{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: 0 }]);
     await Promise.all(releases.map(animation => animation.ready));
     if (!current()) return;
-    // One ready epoch opens the existing mask and releases Harmony; energy never pauses.
+    // One ready epoch parts the existing panels and releases Harmony; energy never pauses.
     const releaseEpoch = document.timeline.currentTime;
     stage("revealing");
     releases.forEach(animation => { animation.play(); animation.startTime = releaseEpoch; });
-    await emergence.finished;
+    await Promise.all(releases.map(animation => animation.finished));
 
     if (current()) cancelZhentoRhythmEntry();
   };
