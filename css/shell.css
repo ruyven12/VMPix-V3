@@ -13626,35 +13626,51 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 .zhento-ethereal-veil > span { position: absolute; display: block; pointer-events: none; opacity: 0; }
 .zhento-ethereal-veil__light {
-  inset: -25%;
-  background: radial-gradient(ellipse at 50% 44%, rgb(245 247 255 / .8), rgb(var(--veil-origin) / .55) 18%, rgb(var(--veil-origin) / .12) 43%, transparent 67%);
-  transform-origin: 50% 44%;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse 12% 35% at 45% 45%, rgb(225 236 255 / .38), rgb(var(--veil-origin) / .14) 38%, transparent 72%),
+    radial-gradient(ellipse 38% 10% at 54% 48%, rgb(var(--veil-destination) / .18), transparent 74%),
+    linear-gradient(116deg, transparent 39%, rgb(var(--veil-origin) / .12) 47%, rgb(224 235 255 / .16) 50%, transparent 59%);
+  transform-origin: 47% 45%;
 }
-.zhento-ethereal-veil__cover,
-.zhento-ethereal-veil__destination { inset: 0; }
 .zhento-ethereal-veil__cover {
-  background: radial-gradient(ellipse at 50% 44%, #f2edff 0%, rgb(var(--veil-origin)) 52%, #302347 100%);
+  inset: 0;
+  /* The backing remains fully opaque at handoff. Asymmetric light retains a sense of depth. */
+  background:
+    radial-gradient(ellipse 15% 40% at 46% 44%, rgb(203 213 255 / .72), transparent 72%),
+    radial-gradient(ellipse 25% 70% at 14% 16%, rgb(var(--veil-origin) / .72), transparent 74%),
+    radial-gradient(ellipse 28% 64% at 91% 94%, rgb(var(--veil-origin) / .46), transparent 76%),
+    linear-gradient(119deg, #10122d 6%, #352765 31%, #14172e 43%, #35496a 48%, #10202d 58%, #121628 78%);
 }
 .zhento-ethereal-veil__destination {
-  background: radial-gradient(ellipse at 50% 44%, #e9fffa 0%, rgb(var(--veil-destination)) 52%, #183b42 100%);
-}
-.zhento-ethereal-veil__flow,
-.zhento-ethereal-veil__echo {
-  left: 50%;
-  top: 44%;
-  width: max(150vw, 150dvh);
-  height: max(110vw, 110dvh);
-  border-radius: 50%;
+  inset: -15%;
   background:
-    radial-gradient(ellipse, transparent 36%, rgb(var(--veil-origin) / .12) 44%, rgb(243 242 255 / .7) 47%, rgb(var(--veil-origin) / .5) 49%, transparent 55%),
-    radial-gradient(ellipse at 40% 54%, transparent 36%, rgb(var(--veil-destination) / .35) 42%, transparent 49%);
-  transform-origin: center;
+    radial-gradient(ellipse 24% 62% at 76% 68%, rgb(var(--veil-destination) / .74), transparent 70%),
+    radial-gradient(ellipse 12% 50% at 48% 42%, rgb(213 255 248 / .6), rgb(var(--veil-destination) / .2) 42%, transparent 74%),
+    linear-gradient(118deg, transparent 34%, rgb(var(--veil-destination) / .14) 45%, transparent 54%);
+  transform-origin: 47% 45%;
 }
-.zhento-ethereal-veil__echo {
-  width: max(130vw, 130dvh);
-  height: max(170vw, 170dvh);
-  background: radial-gradient(ellipse, transparent 35%, rgb(var(--veil-destination) / .12) 43%, rgb(235 255 252 / .5) 46%, rgb(var(--veil-destination) / .4) 48%, transparent 54%);
+.zhento-ethereal-veil__depth {
+  position: absolute;
+  inset: 0;
+  perspective: 720px;
+  perspective-origin: 47% 45%;
 }
+.zhento-ethereal-veil__plane {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  color: rgb(var(--veil-origin));
+  opacity: 0;
+  transform-origin: 47% 45%;
+  will-change: transform, opacity;
+}
+.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .1; }
+
 /* Veil stages never enter the existing emitter convergence phases. */
 .site-shell[data-zhento-veil] :is(.portfolio-engine-left-core, .portfolio-engine-reactor) {
   animation: none !important;

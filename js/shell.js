@@ -6083,18 +6083,54 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   layer.setAttribute("aria-hidden", "true");
   layer.style.setProperty("--veil-origin", profile.origin);
   layer.style.setProperty("--veil-destination", profile.destination);
-  layer.innerHTML = '<span class="zhento-ethereal-veil__light"></span><span class="zhento-ethereal-veil__cover"></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__flow"></span><span class="zhento-ethereal-veil__echo"></span>';
+  // Open, asymmetric curves lead out of the vanishing point; no closed scan rings.
+  const strands = [
+    "M452 444 C392 402 453 328 306 258 S15 182 -180 -120",
+    "M478 438 C528 346 632 370 736 238 S1012 126 1180 -80",
+    "M459 471 C365 484 396 614 245 706 S76 962 -160 1150",
+    "M492 466 C594 500 556 670 760 765 S970 966 1160 1160",
+    "M443 454 C340 382 298 526 180 442 S-27 409 -160 620",
+    "M508 448 C630 386 679 486 806 402 S1040 437 1190 280",
+  ];
+  const planes = [
+    { name: "far", paths: [0, 1, 2, 3], opacity: .46, width: 1.2,
+      from: "translate3d(1%, -1%, -440px) rotate(-7deg)",
+      exit: "translate3d(-3%, 2%, 230px) rotate(2deg)" },
+    { name: "middle", paths: [0, 1, 2, 3, 4, 5], opacity: .72, width: 1.7,
+      from: "translate3d(-2%, 1%, -300px) rotate(6deg)",
+      exit: "translate3d(4%, -3%, 420px) rotate(-5deg)" },
+    { name: "near", paths: [0, 2, 3, 5], opacity: .86, width: 2.2,
+      from: "translate3d(2%, 2%, -180px) rotate(-10deg)",
+      exit: "translate3d(-6%, -4%, 540px) rotate(8deg)" },
+  ];
+  const planeMarkup = planes.map(plane => {
+    const gradient = `zhento-veil-${plane.name}`;
+    return `<svg class="zhento-ethereal-veil__plane" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+      <defs><linearGradient id="${gradient}" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0" stop-color="currentColor" stop-opacity=".05"/>
+        <stop offset=".3" stop-color="currentColor" stop-opacity=".6"/>
+        <stop offset=".53" stop-color="#ebf7ff" stop-opacity=".85"/>
+        <stop offset=".7" stop-color="currentColor" stop-opacity=".7"/>
+        <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
+      </linearGradient></defs>
+      ${plane.paths.map((index, order) => `<path class="zhento-ethereal-veil__ribbon" d="${strands[index]}" stroke-width="${22 + order * 7}"/>
+        <path d="${strands[index]}" stroke="url(#${gradient})" stroke-width="${plane.width}"/>`).join("")}
+    </svg>`;
+  }).join("");
+  layer.innerHTML = '<span class="zhento-ethereal-veil__light"></span><span class="zhento-ethereal-veil__cover"></span><span class="zhento-ethereal-veil__destination"></span>'
+    + `<div class="zhento-ethereal-veil__depth">${planeMarkup}</div>`;
   entry.layer = layer;
   shell.dataset.zhentoVeil = "true";
   shell.append(layer);
   stage("recognition");
-  const [light, cover, destination, flow, echo] = layer.children;
+  const [light, cover, destination, depth] = layer.children;
   const play = (node, frames, duration, options = {}) => {
-    const animation = node.animate(frames, { duration, easing: "ease-in-out", fill: "both", ...options });
+    const animation = node.animate(frames, { duration, easing: "cubic-bezier(.4,0,.2,1)", fill: "both", ...options });
     entry.retirements.push(animation);
     animation.finished.catch(() => {});
-    return animation.finished;
+    return animation;
   };
+
   // Match the destination CSS background, not an API/data loading clock.
   const artwork = new Image();
   artwork.src = profile.artwork;
@@ -6117,25 +6153,44 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   entry.timers.push(setTimeout(fail, timing.deadline));
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const run = async () => {
-    await play(light, [{ opacity: 0, transform: "scale(.28)" }, { opacity: .32, transform: "scale(.48)" }], timing.recognition);
+    const ingress = timing.recognition + timing.manifestation + timing.illumination;
+    const origin = `rgb(${profile.origin})`, arrival = `rgb(${profile.destination})`;
+    // Visual tracks share one native epoch; phase labels never restart them.
+    // Strand travel spans the handoff and reveal, settling naturally if readiness takes longer.
+    const epoch = document.timeline.currentTime;
+    const fly = (node, frames, options) => {
+      const animation = play(node, frames, ingress, options);
+      animation.startTime = epoch;
+      return animation;
+    };
+    const flightDuration = ingress + timing.settlement + timing.dissipation;
+    planes.forEach((plane, index) => fly(depth.children[index], [
+      { opacity: 0, color: origin, transform: plane.from },
+      { opacity: plane.opacity * .28, color: origin, offset: timing.recognition / flightDuration },
+      { opacity: plane.opacity, color: arrival, offset: ingress / flightDuration },
+      { opacity: plane.opacity, color: arrival, transform: plane.exit },
+    ], { duration: flightDuration, easing: "cubic-bezier(.42,0,.58,1)" }));
+    fly(light, [
+      { opacity: 0, transform: "translate3d(-2%, 1%, 0) rotate(-8deg) scale(.55)" },
+      { opacity: .18, offset: .14 }, { opacity: .6, offset: .54 },
+      { opacity: .82, transform: "translate3d(2%, -1%, 0) rotate(3deg) scale(1.6)" },
+    ]);
+    // Teal travels through the energy well before the handoff; it never switches on at arrival.
+    fly(destination, [
+      { opacity: 0, transform: "translate3d(5%, 3%, 0) scale(.8)" },
+      { opacity: .08, offset: .25 }, { opacity: .35, offset: .6 },
+      { opacity: .78, transform: "translate3d(-3%, -2%, 0) scale(1.15)" },
+    ]);
+    const coverage = fly(cover, [
+      { opacity: 0 }, { opacity: .02, offset: .25 },
+      { opacity: .22, offset: .5 }, { opacity: .7, offset: .78 }, { opacity: 1 },
+    ], { easing: "linear" });
+    for (const [at, name] of [[timing.recognition, "manifestation"], [timing.recognition + timing.manifestation, "illumination"]]) {
+      entry.timers.push(setTimeout(() => { if (current()) stage(name); }, at));
+    }
+    await coverage.finished;
     if (!current()) return;
-    stage("manifestation");
-    const flowDuration = timing.manifestation + timing.illumination + timing.settlement + timing.dissipation;
-    void play(flow, [
-      { opacity: 0, transform: "translate(-50%, -50%) rotate(-28deg) scale(.32)" },
-      { opacity: .7, offset: .3 }, { opacity: .5, offset: .7 },
-      { opacity: 0, transform: "translate(-50%, -50%) rotate(16deg) scale(1.5)" },
-    ], flowDuration);
-    void play(echo, [
-      { opacity: 0, transform: "translate(-50%, -50%) rotate(38deg) scale(.24)" },
-      { opacity: .5, offset: .35 }, { opacity: .4, offset: .75 },
-      { opacity: 0, transform: "translate(-50%, -50%) rotate(-12deg) scale(1.7)" },
-    ], flowDuration);
-    await play(light, [{ opacity: .32, transform: "scale(.48)" }, { opacity: .8, transform: "scale(1.1)" }], timing.manifestation);
-    if (!current()) return;
-    stage("illumination");
-    await play(cover, [{ opacity: 0 }, { opacity: .12, offset: .25 }, { opacity: .6, offset: .7 }, { opacity: 1 }], timing.illumination);
-    if (!current()) return;
+
     // A fully opaque, inset-zero layer is painted before any routing work.
     stage("covered");
     cover.style.opacity = "1";
@@ -6158,10 +6213,35 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         && musicNexusShell.getAttribute("aria-hidden") !== "true");
     } while (!settled && performance.now() < layoutDeadline);
     if (!settled) { fail(); return; }
-    await play(destination, [{ opacity: 0 }, { opacity: 1 }], timing.settlement);
+    await play(cover, [{ opacity: 1 }, { opacity: 1 }], timing.settlement).finished;
     if (!current()) return;
     stage("revealing");
-    await play(layer, [{ opacity: 1 }, { opacity: .85, offset: .25 }, { opacity: 0 }], timing.dissipation);
+    // Keep the original perspective flight running; only its opacity yields to arrival.
+    // Read current opacity once so even a delayed handoff cannot restart or flash the strands.
+    const planeOpacities = [...depth.children].map(node => getComputedStyle(node).opacity);
+    const releaseEpoch = document.timeline.currentTime;
+    const release = (node, frames, options) => {
+      const animation = play(node, frames, timing.dissipation, options);
+      animation.startTime = releaseEpoch;
+      return animation;
+    };
+    planes.forEach((plane, index) => release(depth.children[index], [
+      { opacity: planeOpacities[index] },
+      { opacity: Number(planeOpacities[index]) * .7, offset: .35 },
+      { opacity: 0 },
+    ], { easing: "cubic-bezier(.42,0,.2,1)" }));
+    release(cover, [{ opacity: 1 }, { opacity: .8, offset: .28 }, { opacity: .12, offset: .76 }, { opacity: 0 }]);
+    release(destination, [
+      { opacity: .78, transform: "translate3d(-3%, -2%, 0) scale(1.15)" },
+      { opacity: .32, offset: .55 },
+      { opacity: 0, transform: "translate3d(-9%, -5%, 0) scale(1.8)" },
+    ]);
+    release(light, [
+      { opacity: .82, transform: "translate3d(2%, -1%, 0) rotate(3deg) scale(1.6)" },
+      { opacity: 0, transform: "translate3d(6%, -3%, 0) rotate(6deg) scale(2.3)" },
+    ]);
+    await release(layer, [{ opacity: 1 }, { opacity: 1, offset: .7 }, { opacity: 0 }]).finished;
+
     if (current()) cancelZhentoRhythmEntry();
   };
   void run().catch(() => { if (current()) fail(); });
