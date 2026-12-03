@@ -113,7 +113,7 @@ button {
 }
 
 /* S8C: one centered Nexus surface continues beneath the persistent Engine Bar. */
-.site-shell[data-shell-route="music-shows"]::before {
+.site-shell:is([data-shell-route="music-shows"], [data-shell-route="show-detail"])::before {
   content: "";
   position: absolute;
   inset: 0;

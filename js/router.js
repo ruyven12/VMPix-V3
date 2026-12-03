@@ -269,11 +269,11 @@ let v3RouteStarted = false, v3ResumeWake = null, v3ResumeObserver = null, v3Resu
 const v3Text = (value, fallback = '') => typeof value === 'string' && value.length <= 300 ? value : fallback;
 const v3Number = (value, fallback = 0, max = 1000000) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : fallback;
 function isCurrentV3Route(route) {
-  return ['music','music-shows','music-bands','band-detail','set-detail','wrestling','wrestling-shows','wrestling-show-detail','wrestling-match-detail','wrestling-match-detail-photo','wrestling-people-prototype','wrestling-person-detail','wrestling-venues','wrestling-venue-detail'].includes(route?.name);
+  return ['music','music-shows','show-detail','music-bands','band-detail','set-detail','wrestling','wrestling-shows','wrestling-show-detail','wrestling-match-detail','wrestling-match-detail-photo','wrestling-people-prototype','wrestling-person-detail','wrestling-venues','wrestling-venue-detail'].includes(route?.name);
 }
 // Restoration eligibility is deliberately separate from presentation ownership.
 function isScopedRouteResume(route) {
-  return ['music-people','music-venues','music-venue-detail','music-venue-events','person-detail','show-detail','sets-archive',
+  return ['music-shows','music-people','music-venues','music-venue-detail','music-venue-events','person-detail','show-detail','sets-archive',
     'wrestling-show-detail','wrestling-person-detail','wrestling-venue-detail'].includes(route?.name);
 }
 function isV3ResumeRoute(route) { return isCurrentV3Route(route) || isScopedRouteResume(route); }
@@ -928,7 +928,7 @@ function syncRoute(route, options = {}) {
   }
 
   if (route.name === "show-detail") {
-    showMusicNexus({ initialSection: "shows", currentView: "Show Detail" });
+    showMusicShowsViewport({ detail: true });
     showMusicShowDetail(route.showId);
     if (options.shouldCanonicalize !== false) {
       replaceRouteUrl(route.canonicalUrl);

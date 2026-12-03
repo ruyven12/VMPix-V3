@@ -4860,8 +4860,8 @@ function getRouteDrilldownBreadcrumbLabel(route) {
   if (route.name === "person-detail" && typeof findMusicPersonById === "function") {
     return findMusicPersonById(route.personId)?.name || fallbackLabel;
   }
-  if (route.name === "show-detail" && typeof findMusicShowById === "function") {
-    return findMusicShowById(route.showId)?.title || fallbackLabel;
+  if (route.name === "show-detail" && typeof findCanonicalMusicShowById === "function") {
+    return findCanonicalMusicShowById(route.showId)?.title || fallbackLabel;
   }
   if (route.name === "music-venue-detail" && typeof venueSlugToVenue === "function" && typeof getMusicVenueName === "function") {
     const venue = venueSlugToVenue(route.venueSlug);
@@ -5031,7 +5031,7 @@ function createShellDataConduitIntent(event, source, destination, albumId = "") 
   const route = getRouteFromUrl(), target = getRouteFromUrl(destination);
   const viewport = source?.closest("[data-synchronicity-viewport]");
   if (!event?.isTrusted || event.type !== "click" || event.currentTarget !== source ||
-      route.name !== "music-shows" || shellRenderedRoute?.canonicalUrl !== route.canonicalUrl ||
+      !["music-shows", "show-detail"].includes(route.name) || shellRenderedRoute?.canonicalUrl !== route.canonicalUrl ||
       !source?.isConnected || !viewport || viewport.hidden || viewport.inert ||
       !source.matches(".synchronicity-bill .show-set-card") ||
       target.name !== "set-detail" || !history.state?.v3EntryId) return null;
@@ -5050,7 +5050,7 @@ function createShellDataConduitIntent(event, source, destination, albumId = "") 
 function consumeShellDataConduitIntent(intent, target, isBack) {
   if (!intent || !shellDataConduitIntents.delete(intent)) return null;
   const source = getRouteFromUrl();
-  if (isBack || source.name !== "music-shows" || target.name !== "set-detail" ||
+  if (isBack || !["music-shows", "show-detail"].includes(source.name) || target.name !== "set-detail" ||
       intent.sourceContext !== v3RouteContext || intent.sourceEntry !== history.state?.v3EntryId ||
       intent.sourceUrl !== source.canonicalUrl || intent.destination !== target.canonicalUrl ||
       intent.generation !== shellPassageGeneration || performance.now() - intent.createdAt > SHELL_DATA_CONDUIT_WINDOW_MS) return null;
@@ -7048,6 +7048,8 @@ const synchronicityViewport = document.querySelector('[data-synchronicity-viewpo
 const synchronicityArchiveContent = synchronicityViewport.querySelector('[data-synchronicity-archive-content]');
 const musicActivityHome = document.createComment('Music activity return position');
 musicActivityPanel.before(musicActivityHome);
+const musicShowDetailHome = document.createComment('Show detail return position');
+showDetail.before(musicShowDetailHome);
 
 function syncRhythmPresentationOwnership(route, options = {}) {
   const active = route.name === 'music-bands';
@@ -7058,15 +7060,29 @@ function syncRhythmPresentationOwnership(route, options = {}) {
   if (!setDossier && musicNexusShell.parentElement === setDossierViewport) {
     document.getElementById('music-presentation-template').content.append(musicNexusShell);
   }
-  const shows = route.name === 'music-shows';
+  const shows = route.name === 'music-shows', showPage = route.name === 'show-detail';
+  if (showPage) {
+    synchronicityViewport.dataset.canonicalShow = "";
+    synchronicityArchiveDrawer?.releaseSelection();
+    if (showDetail.parentElement !== synchronicityViewport) synchronicityViewport.append(showDetail);
+    synchronicityMemoriesSession?.setPaused(true);
+  } else {
+    clearCanonicalMusicShowDetail(); delete synchronicityViewport.dataset.canonicalShow;
+    if (showDetail.parentElement === synchronicityViewport) musicShowDetailHome.before(showDetail);
+    if (shows) {
+      synchronicityArchiveDrawer?.releaseSelection();
+      if (synchronicityArchiveDrawer) synchronicityArchiveDrawer.canonicalOrigin = null;
+      synchronicityMemoriesSession?.setPaused(false);
+    }
+  }
   if (shows) {
     if (musicActivityPanel.parentElement !== synchronicityArchiveContent) synchronicityArchiveContent.append(musicActivityPanel);
   } else {
     clearTimeout(musicShowsSearchRenderTimer);
     if (synchronicityViewport.contains(musicActivityPanel)) musicActivityHome.before(musicActivityPanel);
   }
-  synchronicityViewport.hidden = !shows;
-  synchronicityViewport.inert = !shows;
+  synchronicityViewport.hidden = !(shows || showPage);
+  synchronicityViewport.inert = !(shows || showPage);
   const entering = active && (rhythmViewport.hidden || !rhythmViewport.hasAttribute('data-rhythm-arrival'));
   if (!active) finishRhythmArrival();
   else if (entering) prepareRhythmArrival(Boolean(options.historyState || options.navigationDirection === 'back'));
@@ -7106,7 +7122,7 @@ function showRhythmPillar({ detail = false } = {}) {
   requestAnimationFrame(() => startRhythmArrival());
 }
 
-function showMusicShowsViewport() {
+function showMusicShowsViewport({ detail = false } = {}) {
   clearPortfolioArrivalState(); clearPortfolioOrientationState(); clearPortfolioDirectArrivalState();
   shell.classList.remove('is-placeholder-view','is-music-nexus-view','is-ring-archive-view','is-wrestling-people-view','is-wrestling-person-detail-view','is-wrestling-shows-view','is-wrestling-show-detail-view','is-wrestling-match-gallery-view','is-wrestling-lightbox-view','is-about-view','is-calendar-view','is-contact-view');
   shell.classList.add('has-entered-hub','is-module-view');
@@ -7114,7 +7130,7 @@ function showMusicShowsViewport() {
   portfolioHub.setAttribute('aria-hidden','false'); portfolioHub.removeAttribute('inert');
   for (const host of [modulePlaceholder,musicNexusShell,ringArchiveShell,aboutShell,calendarShell,contactShell]) { host?.setAttribute('aria-hidden','true'); host?.setAttribute('inert',''); }
   setWrestlingShowsHidden(true); setWrestlingPeopleHidden(true); setWrestlingPersonDetailHidden(true); setWrestlingVenuesHidden(true); setWrestlingShowDetailHidden(true); setWrestlingMatchGalleryHidden(true); setWrestlingLightboxHidden(true);
-  setMusicNexusContext('shows', false, false);
+  if (!detail) setMusicNexusContext('shows', false, false);
   setHubChromeHidden(true); setActiveGlobalNav('music');
   setPortfolioEngineHudCurrentView('Pillar of Synchronicity');
 }
@@ -8615,7 +8631,7 @@ function getActiveShellScroller(route = getRouteFromUrl()) {
     "music-people": musicNexusShell,
     "person-detail": musicNexusShell,
     "music-shows": synchronicityViewport,
-    "show-detail": musicNexusShell,
+    "show-detail": synchronicityViewport,
     "music-venues": musicNexusShell,
     "music-venue-detail": musicNexusShell,
     "music-venue-events": musicNexusShell,

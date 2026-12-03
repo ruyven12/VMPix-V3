@@ -71,19 +71,17 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
         await search.click();
         await search.pressSequentially("Fixture");
         await expect(page.locator('[data-timeline-show-id="same-day"]')).toHaveCount(0);
-        await page.locator('[data-timeline-show-id="concert-fixture"]').click();
-        await expect(selected.getByRole("heading", { name: "Fixture Concert" })).toBeVisible();
-        await selected.getByRole("button", { name: "Next band set" }).click();
-        await expect(activeCard(selected)).toHaveAttribute("data-band-id", brume.band_id);
         const archiveRoot = await page.locator("[data-synchronicity-viewport]").elementHandle();
-        const viewDetails = selected.getByRole("button", { name: "View Show Details" });
-        await viewDetails.scrollIntoViewIfNeeded();
         const archiveScroll = await archiveRoot.evaluate(el => el.scrollTop);
-        await viewDetails.click();
+        await page.locator('[data-timeline-show-id="concert-fixture"]').click();
         await expect(page).toHaveURL(origin + detailPath);
         await expect(detail.getByRole("heading", { name: "Fixture Concert" })).toBeVisible();
-        await expect(detail.locator(".show-detail-line")).toHaveText(["January 1st, 2024", "Archive Stage", "Portland, ME"]);
-        await expect(detail.locator(".show-detail-stat-value")).toHaveText(["concert-fixture", "3", "8"]);
+        await expect(detail.locator(".synchronicity-show-date")).toHaveText("January 1st, 2024");
+        await expect(detail.locator(".synchronicity-show-venue")).toHaveText("Archive Stage * Portland, ME");
+        await expect(detail.locator(".synchronicity-show-number")).toHaveText("Show #concert-fixture");
+        await expect(detail.locator(".show-detail-stat-value")).toHaveText(["3", "8"]);
+        await expect(detail.getByRole("button", { name: "View Show Details" })).toHaveCount(0);
+        await expect(detail.locator(".show-detail-back")).toHaveCount(0);
         await expect(detail.locator(".show-set-card-title")).toHaveText(["Aster", "Brume", "Third"]);
         await expect(detail.locator(".show-detail-bill-slot")).toHaveCount(0);
         await detail.getByRole("button", { name: "Next band set" }).click();
@@ -104,7 +102,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
         await page.goBack();
         await expect(activeCard(detail)).toHaveAttribute("data-band-id", brume.band_id);
         await detail.getByRole("button", { name: "Next band set" }).click();
-        await expect(activeCard(detail)).toBeDisabled();
+        await expect(activeCard(detail)).toHaveAttribute("aria-disabled", "true");
         await expect(activeCard(detail)).toContainText("Captured photography unavailable");
         await activeCard(detail).scrollIntoViewIfNeeded();
         await expect(activeCard(detail)).toBeInViewport();
@@ -113,8 +111,8 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
 
         await page.locator("[data-prototype-engine-return]").press("Enter");
         await expect(page).toHaveURL(origin + showsPath);
-        await expect(selected.getByRole("heading", { name: "Fixture Concert" })).toBeVisible();
-        await expect(activeCard(selected)).toHaveAttribute("data-band-id", brume.band_id);
+        await expect(page.locator('[data-timeline-show-id="concert-fixture"]')).toBeVisible();
+        await expect(page.locator("[data-synchronicity-drawer-layer]")).toBeVisible();
         await expect(search).toHaveValue("Fixture");
         await expect.poll(async () => Math.abs(await archiveRoot.evaluate(el => el.scrollTop) - archiveScroll)).toBeLessThan(2);
         expect(await archiveRoot.evaluate(node => node === document.querySelector("[data-synchronicity-viewport]"))).toBe(true);
@@ -145,9 +143,10 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 412, height: 915 }
 
         await page.goto(partialPath, { waitUntil: "domcontentloaded" });
         await expect(detail.getByRole("heading", { name: "Uncatalogued Event" })).toBeVisible();
-        await expect(detail.locator(".show-detail-line")).toHaveText(["Date Pending", "Venue Pending", "Location Pending"]);
-        await expect(detail.locator(".show-detail-stat-value")).toHaveText(["partial-fixture", "1", "Pending"]);
-        await expect(detail.getByRole("button", { name: "Unresolved performer: captured gallery unavailable" })).toBeDisabled();
+        await expect(detail.locator(".synchronicity-show-date")).toHaveText("Date unavailable");
+        await expect(detail.locator(".synchronicity-show-venue")).toHaveText("Venue Pending");
+        await expect(detail.locator(".show-detail-stat-value")).toHaveText(["1", "Pending"]);
+        await expect(detail.getByRole("button", { name: "Unresolved performer: captured gallery unavailable" })).toHaveAttribute("aria-disabled", "true");
         await expect(detail.locator(".show-detail-bill-active-name")).not.toHaveAttribute("href", /./);
 
         response = Promise.resolve({ status: 200, rows: [] });

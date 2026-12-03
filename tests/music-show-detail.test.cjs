@@ -1,0 +1,245 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const music=fs.readFileSync(path.join(__dirname,'../modules/music.js'),'utf8');
+function load(ctx, name, source = music) {
+  source = source.replace(/\r\n/g, "\n");
+  const start = source.search(new RegExp('^function ' + name + '\\(', 'm'));
+  assert(start >= 0, name);
+  const body = source.indexOf('{\n', start); assert(body >= 0, name + ' body');
+  let depth = 0, quote = '', line = false, block = false, end = body;
+  for (; end < source.length; end++) {
+    const char = source[end], next = source[end + 1];
+    if (line) { if (char === '\n') line = false; continue; }
+    if (block) { if (char === '*' && next === '/') { block = false; end++; } continue; }
+    if (quote) { if (char === '\\') { end++; continue; } if (char === quote) quote = ''; continue; }
+    if (char === '/' && next === '/') { line = true; end++; continue; }
+    if (char === '/' && next === '*') { block = true; end++; continue; }
+    if (char === '"' || char === "'" || char === '\x60') { quote = char; continue; }
+    if (char === '{') depth++;
+    if (char === '}' && --depth === 0) { end++; break; }
+  }
+  vm.runInContext(source.slice(start, end), ctx);
+}
+function dom() {
+  const document = { visibilityState: 'visible', activeElement: null };
+  const camel = text => text.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+  const match = (node, selector) => selector.split(',').some(value => {
+    const text = value.trim();
+    if (text.startsWith('[')) return node.hasAttribute(text.slice(1, -1).split('=')[0]);
+    if (text.startsWith('.')) return text.slice(1).split('.').every(name => node.classList.contains(name));
+    return node.tag === text;
+  });
+  function node(tag) {
+    const n = { tag, className: '', children: [], parentElement: null, attributes: {}, dataset: {}, events: {}, hidden: false, inert: false,
+      isConnected: true, scrollTop: 123, scrollLeft: 7, clientWidth: 300, offsetWidth: 56, offsetLeft: 0, textContent: '',
+      append(...items) { items.forEach(item => { item.remove?.(); item.parentElement = this; this.children.push(item); }); },
+      prepend(...items) { items.forEach(item => { item.parentElement = this; }); this.children.unshift(...items); },
+      replaceChildren(...items) { this.children.forEach(item => { item.parentElement = null; }); this.children = []; this.append(...items); },
+      remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(item => item !== this); this.parentElement = null; },
+      setAttribute(key, value) { this.attributes[key] = String(value); if (key.startsWith('data-')) this.dataset[camel(key.slice(5))] = String(value); },
+      getAttribute(key) { return key.startsWith('data-') ? this.dataset[camel(key.slice(5))] ?? null : this.attributes[key] ?? null; },
+      hasAttribute(key) { return key.startsWith('data-') ? camel(key.slice(5)) in this.dataset : key in this.attributes; },
+      removeAttribute(key) { delete this.attributes[key]; if (key === 'src') this.srcRemoved = true; if (key.startsWith('data-')) delete this.dataset[camel(key.slice(5))]; },
+      contains(target) { return target === this || this.children.some(child => child.contains?.(target)); },
+      closest(selector) { for (let current = this; current; current = current.parentElement) if (match(current, selector)) return current; return null; },
+      querySelectorAll(selector) { const found = []; const visit = current => { current.children.forEach(child => { if (match(child, selector)) found.push(child); visit(child); }); }; visit(this); return found; },
+      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+      addEventListener(name, handler, options) { this.events[name] = handler; options?.signal?.addEventListener('abort', () => { if (this.events[name] === handler) delete this.events[name]; }); },
+      removeEventListener(name, handler) { if (this.events[name] === handler) delete this.events[name]; },
+      focus() { document.activeElement = this; }, scrollTo(value) { if ('top' in value) this.scrollTop = value.top; if ('left' in value) this.scrollLeft = value.left; },
+      cloneNode() { const copy = node(this.tag); Object.assign(copy, { complete: this.complete, naturalWidth: this.naturalWidth, src: this.src }); return copy; },
+      setPointerCapture() {}
+    };
+    n.classList = { contains: value => n.className.split(/\s+/).includes(value), add(value) { this.toggle(value, true); }, remove(value) { this.toggle(value, false); },
+      toggle(value, enabled) { const list = new Set(n.className.split(/\s+/).filter(Boolean)); if (enabled) list.add(value); else list.delete(value); n.className = [...list].join(' '); } };
+    Object.defineProperty(n, 'firstChild', { get: () => n.children[0] || null });
+    return n;
+  }
+  document.createElement = node; document.createElementNS = (_namespace, tag) => node(tag); document.body = node('body'); document.activeElement = document.body;
+  return { document, node };
+}
+
+function identityFixture(rows) {
+  const ctx=vm.createContext({ musicShowsSetsDataState:'live',getMusicShowsIndexRows:()=>rows,
+    normalizeSetCode:value=>String(value||'').trim().toLowerCase(),
+    getSetCodeFromDateValue:value=>value==='2024-01-01'?'010124':value==='2023-12-22'?'122223':'',
+    getMusicShowAlbumBandId:album=>album.band_id, getBandRouteUrl:id=>'/music/bands/'+id });
+  ['getMusicShowIdValue','getMusicShowRouteCode','getMusicShowRouteUrl','findCanonicalMusicShowById',
+    'getSetRouteUrl','getMusicShowAlbumDateFolder','getMusicShowAlbumSetRoute'].forEach(name=>load(ctx,name));return ctx;
+}
+
+test('canonical stable Show IDs outrank same-day aliases, while ambiguous legacy dates never select the first Show',()=>{
+  const a={show_id:'232',date:'2024-01-01'},b={show_id:'177',date:'2024-01-01'},legacy={show_id:'122223',date:'2023-12-22'};
+  const c=identityFixture([a,b,legacy]);
+  assert.equal(c.findCanonicalMusicShowById('232'),a);assert.equal(c.findCanonicalMusicShowById('177'),b);
+  assert.equal(c.findCanonicalMusicShowById('010124'),null);assert.equal(c.findCanonicalMusicShowById('122223'),legacy);
+  const single=identityFixture([a]);assert.equal(single.findCanonicalMusicShowById('010124'),a);
+  c.musicShowsSetsDataState='error';assert.equal(c.findCanonicalMusicShowById('232'),null);
+});
+
+test('canonical Show links use stable ID while the approved Band Set/date-folder route stays unchanged',()=>{
+  const show={show_id:'concert-fixture',date:'2024-01-01'},c=identityFixture([show]);
+  assert.equal(c.getMusicShowRouteUrl(show),'/music/shows/concert-fixture');
+  assert.equal(c.getMusicShowRouteCode(show),'010124');
+  assert.equal(c.getMusicShowAlbumDateFolder(show,{}),'010124');
+  assert.equal(c.getMusicShowAlbumSetRoute(show,{band_id:'brume-live'}),'/music/bands/brume-live/010124');
+});
+
+function panelFixture() {
+  const d=dom(),bills=[];
+  const ctx=vm.createContext({...d,
+    getMusicShowIdValue:show=>show.show_id,getSynchronicityTimelineDate:show=>show.date||null,
+    getMusicShowDateLabel:show=>show.date,getMusicShowVenueName:show=>show.venue,getMusicShowDetailLocation:show=>show.location,
+    findMusicVenueById:()=>null,getMusicVenueLocationText:venue=>venue.location,
+    getMusicShowDetailBandCount:show=>show.bandCount??null,getMusicShowDetailPhotoCount:show=>show.photoCount??null,
+    formatMusicShowDetailStatValue:value=>value===null?'Pending':String(value),
+    createShowDetailStat(label,value){const node=d.node('div');node.className='show-detail-stat';node.textContent=label+':'+value;return node;},
+    createSynchronicityBill(show,current,options){const bill={element:d.node('section'),disposed:false,sync(){},dispose(){this.disposed=true;},options,current};bills.push(bill);return bill;}});
+  load(ctx,'createSynchronicityShowPanel');return {...d,ctx,bills};
+}
+
+test('the shared approved panel preserves artwork/title/date/venue/Show ID and truthful canonical counts without self-links or content Back',()=>{
+  const f=panelFixture(),image=f.node('img');image.src='decoded-same-show';
+  const show={show_id:'232',capturedName:'Concert',date:'January 1st, 2024',venue:'Archive Stage',location:'Portland, ME',bandCount:0,photoCount:0};
+  let current=true;const panel=f.ctx.createSynchronicityShowPanel(show,{canonical:true,isCurrent:()=>current,image,kind:'photo'});
+  assert.equal(panel.element.className,'synchronicity-show');assert.equal(panel.title.id,'show-detail-title');
+  assert.equal(panel.element.querySelector('.synchronicity-show-date').textContent,'January 1st, 2024');
+  assert.equal(panel.element.querySelector('.synchronicity-show-venue').textContent,'Archive Stage * Portland, ME');
+  assert.equal(panel.element.querySelector('.synchronicity-show-number').textContent,'Show #232');
+  assert.deepEqual(panel.element.querySelectorAll('.show-detail-stat').map(node=>node.textContent),['Bands:0','Photos:0']);
+  assert.equal(panel.element.querySelectorAll('button').length,0);assert.equal(f.bills[0].options.canonical,true);
+  const painted=panel.element.querySelector('.synchronicity-show-artwork').firstChild;
+  current=false;panel.showImage(f.node('img'),'poster');assert.equal(panel.element.querySelector('.synchronicity-show-artwork').firstChild,painted);
+});
+
+test('older local selected snapshots use the same panel with only the origin return action, not a self View Show Details destination',()=>{
+  const f=panelFixture();let returns=0;
+  const panel=f.ctx.createSynchronicityShowPanel({show_id:'232',capturedName:'Concert',location:'Location Pending'}, {isCurrent:()=>true,onReturn:()=>returns++});
+  assert.equal(panel.title.id,'synchronicity-selected-title');assert.equal(panel.element.querySelectorAll('button').length,1);
+  panel.element.querySelector('button').events.click();assert.equal(returns,1);
+  assert.equal(panel.element.querySelector('.synchronicity-show-stats'),null);
+  assert.equal(panel.element.querySelector('.synchronicity-show-date').textContent,'Date unavailable');
+});
+
+test('canonical Show data requests do not mount or scan the floating archive and late requests cannot render a departed route',async()=>{
+  let route={name:'show-detail',showId:'232'},resolve;const renders=[],states=[];
+  const ctx=vm.createContext({v3RouteContext:{entry:'e1',snapshot:null},normalizeSetCode:String,
+    findCanonicalMusicShowById:()=>null,musicShowsSetsLoaded:false,musicShowsSetsDataState:'idle',fetch(){},
+    renderMusicShowDetail:show=>renders.push(show),renderMusicShowDetailState:(...args)=>states.push(args),
+    setBandsIndexVisible(){},setPeopleIndexVisible(){},setMusicVenueIndexVisible(){},setMusicActivityPanelVisible(){},setMusicShowDetailVisible(){},setCurrentView(){},
+    requestMusicShowsSetsData:()=>new Promise(done=>{resolve=done;}),getRouteFromUrl:()=>route,
+    document:{querySelector:()=>({scrollTo(){}})},prepareSynchronicityMemories(){throw Error('Full archive scan');},renderMusicShowsArchive(){throw Error('Archive mount');}});
+  load(ctx,'showMusicShowDetail');ctx.showMusicShowDetail('232');assert.deepEqual(Array.from(states[0]),['loading','232']);
+  route={name:'person-detail'};ctx.v3RouteContext={entry:'e2'};resolve();await Promise.resolve();assert.equal(states.length,1);assert.equal(renders.length,0);
+});
+
+test('canonical owner preserves decoded same-show artwork while its poster loads, rejects stale decode and disposes owned work',async()=>{
+  const f=panelFixture(),host=f.node('article'),events={},frames=new Map(),images=[];let sequence=0;
+  f.document.documentElement=f.node('html');f.document.hidden=false;f.document.addEventListener=(type,fn)=>{events[type]=fn;};f.document.removeEventListener=type=>delete events[type];
+  const hint=f.node('img');hint.src='decoded';hint.complete=true;hint.naturalWidth=800;
+  function Image(){const node=f.node('img');node.naturalWidth=800;node.naturalHeight=1200;node.decode=()=>Promise.resolve();images.push(node);return node;}
+  Object.assign(f.ctx,{showDetail:host,canonicalMusicShowSession:null,musicShowSelectionPreview:{id:'232',image:hint,at:10},
+    v3RouteContext:{entry:'entry1'},performance:{now:()=>20},getRouteFromUrl:()=>({name:'show-detail'}),getComputedStyle:()=>({visibility:'visible'}),Image,
+    MutationObserver:class{observe(){}disconnect(){this.disconnected=true;}},requestAnimationFrame:fn=>{frames.set(++sequence,fn);return sequence;},cancelAnimationFrame:id=>frames.delete(id),
+    setTimeout:()=>1,clearTimeout(){},isMusicShowPosterImageSrc:()=>true,SET_GALLERY_NO_POSTER_IMAGE_SRC:'none'});
+  ['clearCanonicalMusicShowDetail','renderMusicShowDetail'].forEach(name=>load(f.ctx,name));
+  const show={show_id:'232',capturedName:'Concert',capturedPoster:'poster',location:''};
+  f.ctx.renderMusicShowDetail(show);const original=host.querySelector('.synchronicity-show-artwork').firstChild;assert.equal(original.src,'decoded');
+  const pending=images[0],onload=pending.onload;f.ctx.v3RouteContext={entry:'entry2'};await onload();
+  assert.equal(host.querySelector('.synchronicity-show-artwork').firstChild,original);
+  const owner=f.ctx.canonicalMusicShowSession;f.ctx.clearCanonicalMusicShowDetail();
+  assert.equal(owner.view.bill.disposed,true);assert.equal(owner.observer.disconnected,true);assert.equal(pending.onload,null);assert.equal(pending.srcRemoved,true);assert.equal(frames.size,0);assert.equal(events.visibilitychange,undefined);
+});
+
+test('canonical loading/error/empty states contain no legacy Back or spinner and Retry remains scoped to Shows',()=>{
+  const d=dom(),host=d.node('article');let retried='';const ctx=vm.createContext({...d,showDetail:host,clearCanonicalMusicShowDetail(){},requestMusicShowsSetsData(){},showMusicShowDetail:id=>{retried=id;}});
+  load(ctx,'renderMusicShowDetailState');
+  for(const state of ['loading','empty','error']){
+    ctx.renderMusicShowDetailState(state,'232');assert.equal(host.querySelector('.show-detail-back'),null);assert.equal(host.querySelector('.v3-state-mark'),null);
+    assert.equal(host.querySelector('section').dataset.musicShowsState,state);
+    assert.equal(host.querySelectorAll('button').length,state==='error'?1:0);
+  }
+  host.querySelector('button').events.click();assert.equal(retried,'232');
+});
+
+test('canonical first-frame classification and route mounting reuse the approved host rather than legacy Nexus',()=>{
+  const index=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),router=fs.readFileSync(path.join(__dirname,'../js/router.js'),'utf8');
+  const start=index.indexOf('        if (routePath === "/music/shows"'),end=index.indexOf('        if (routePath === "/music/people"',start),script=index.slice(start,end);
+  for(const [routePath,expected]of [['/music/shows','music-shows'],['/music/shows/232','show-detail'],['/music/shows/122223','show-detail']]){
+    const d=dom(),root=d.node('div');root.classList.add('is-home-route');vm.runInNewContext(script,{routePath,document:{currentScript:{parentElement:root}}});
+    assert.equal(root.dataset.shellRoute,expected);assert.equal(root.classList.contains('is-home-route'),false);
+  }
+  const branch=router.slice(router.indexOf('  if (route.name === "show-detail") {'),router.indexOf('  if (route.name === "music-bands") {',router.indexOf('  if (route.name === "show-detail") {')));
+  assert.match(branch,/showMusicShowsViewport\(\{ detail: true \}\)/);assert.doesNotMatch(branch,/showMusicNexus/);
+  const shell=fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8');assert.match(shell,/"show-detail": synchronicityViewport/);
+});
+
+
+test('canonical breadcrumb identity uses exact ID even when an earlier Show has a colliding date alias',()=>{
+  const collision={show_id:'other',title:'Wrong concert',date:'2024-01-01'},correct={show_id:'010124',title:'Exact concert',date:'2023-12-22'};
+  const ctx=identityFixture([collision,correct]);ctx.routeNameToDrilldownBreadcrumb={'show-detail':'Show Detail'};
+  load(ctx,'getRouteDrilldownBreadcrumbLabel',fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8'));
+  assert.equal(ctx.getRouteDrilldownBreadcrumbLabel({name:'show-detail',showId:'010124'}),'Exact concert');
+});
+
+test('canonical shared panel preserves verified Venue location enrichment without inventing or fetching it',()=>{
+  const f=panelFixture();f.ctx.findMusicVenueById=id=>id==='venue-one'?{location:'Portland, ME'}:null;
+  const panel=f.ctx.createSynchronicityShowPanel({show_id:'232',capturedName:'Concert',venue:'Archive Stage',venue_id:'venue-one',location:'Location Pending'}, {canonical:true,isCurrent:()=>true});
+  assert.equal(panel.element.querySelector('.synchronicity-show-venue').textContent,'Archive Stage * Portland, ME');
+});
+
+
+test('canonical reconstructed-memory Set clicks retain the same trusted one-shot Data Conduit guards',()=>{
+  let route={name:'show-detail',canonicalUrl:'/music/shows/232'},now=100;const target={name:'set-detail',canonicalUrl:'/music/bands/brume/010124'};
+  const viewport={hidden:false,inert:false},source={isConnected:true,closest:()=>viewport,matches:()=>true,getBoundingClientRect:()=>({x:10,y:20,width:200,height:300})};
+  const ctx=vm.createContext({getRouteFromUrl:url=>url?target:route,shellRenderedRoute:route,history:{state:{v3EntryId:'entry1'}},v3RouteContext:{entry:'entry1'},
+    shellPassageGeneration:1,performance:{now:()=>now},shellDataConduitIntents:new WeakSet(),SHELL_DATA_CONDUIT_WINDOW_MS:5000,Object,String});
+  const shell=fs.readFileSync(path.join(__dirname,'../js/shell.js'),'utf8');
+  ['createShellDataConduitIntent','consumeShellDataConduitIntent'].forEach(name=>load(ctx,name,shell));
+  const event={isTrusted:true,type:'click',currentTarget:source};
+  const intent=ctx.createShellDataConduitIntent(event,source,target.canonicalUrl,'album1');assert(intent);
+  assert.equal(ctx.consumeShellDataConduitIntent(intent,target,false),intent);assert.equal(ctx.consumeShellDataConduitIntent(intent,target,false),null);
+  assert.equal(ctx.createShellDataConduitIntent({...event,isTrusted:false},source,target.canonicalUrl),null);
+  const stale=ctx.createShellDataConduitIntent(event,source,target.canonicalUrl);ctx.v3RouteContext={entry:'other'};assert.equal(ctx.consumeShellDataConduitIntent(stale,target,false),null);
+  route={name:'person-detail',canonicalUrl:'/music/people/1'};ctx.shellRenderedRoute=route;assert.equal(ctx.createShellDataConduitIntent(event,source,target.canonicalUrl),null);
+});
+
+
+test('timeline canonical departure snapshots preserve the pre-selection drawer/focus, not its temporary selected article',()=>{
+  const ctx=vm.createContext({activeMusicShowsSearch:'Fixture',activeMusicShowsYearFilter:'2024',activeMusicShowsStateFilter:'ME',activeMusicShowsVenueFilter:'Archive Stage',
+    document:{activeElement:{id:'temporary-title'}},synchronicityMemoriesSession:{selection:{id:'232',fromTimeline:true,bill:{element:{querySelector:()=>({dataset:{bandId:'brume'}})}}}},
+    synchronicityArchiveDrawer:{canonicalOrigin:{focus:'synchronicity-timeline-232'},open:true,expanded:true,scrollTop:123},synchronicityTimeline:{expanded:new Set(['2024'])}});
+  load(ctx,'captureMusicResumeState');const ui=ctx.captureMusicResumeState({name:'music-shows'});
+  assert.equal(ui.selectedShow,'');assert.equal(ui.fromTimeline,false);assert.equal(ui.focus,'synchronicity-timeline-232');
+  assert.equal(ui.drawerOpen,true);assert.equal(ui.drawerScroll,123);assert.equal(ui.query,'Fixture');
+});
+
+
+test('canonical Bill tolerates an unresolved/no-Set lineup card whose native factory correctly omits its action',()=>{
+  const d=dom(),section=d.node('section'),title=d.node('h4'),band=d.node('a'),card=d.node('button'),count=d.node('span'),media=d.node('div');
+  title.className='show-detail-bill-title';band.className='show-detail-bill-active-name';card.className='show-set-card';count.className='show-detail-bill-count';media.className='show-set-card-media';
+  card.append(count,media);section.append(title,band,card);card.__showSetPreview={album:{},images:[]};
+  let supplied;const ctx=vm.createContext({...d,SET_GALLERY_NO_POSTER_IMAGE_SRC:'none',getSynchronicityBillEntries:()=>[{name:'Documented band',id:'band1',album:null,route:''}],
+    isMusicShowPosterImageSrc:()=>false,createShowDetailBandsOnBill:(_show,options)=>{supplied=options;return section;},
+    getMusicShowIdValue:()=> '232',getMusicShowRouteUrl:()=>'/music/shows/232',getMusicShowDetailCountCandidate:()=>null,
+    reducedMotion:{addEventListener(){},removeEventListener(){}},showSetPreviewCards:new Set(),stopShowSetCardPreview(){}});
+  load(ctx,'createSynchronicityBill');const bill=ctx.createSynchronicityBill({show_id:'232'},()=>true,{canonical:true});
+  assert.equal(count.textContent,'Captured photography unavailable');assert.equal(card.querySelector('.show-set-card-action'),null);
+  assert.equal(card.getAttribute('aria-disabled'),'true');assert.equal(supplied.historyState.showDetailUrl,'/music/shows/232');bill.dispose();
+});
+
+
+test('intentional Retry Shows renders loading immediately while reusing the same pending request',()=>{
+  const d=dom(),host=d.node('article');let request=null,requests=0;
+  const ctx=vm.createContext({...d,showDetail:host,v3RouteContext:{entry:'entry1'},musicShowsSetsLoaded:false,musicShowsSetsDataState:'error',
+    normalizeSetCode:String,findCanonicalMusicShowById:()=>null,fetch(){},clearCanonicalMusicShowDetail(){},
+    setBandsIndexVisible(){},setPeopleIndexVisible(){},setMusicVenueIndexVisible(){},setMusicActivityPanelVisible(){},setMusicShowDetailVisible(){},setCurrentView(){},
+    getRouteFromUrl:()=>({name:'show-detail',showId:'232'}),
+    requestMusicShowsSetsData(){if(request)return request;requests++;ctx.musicShowsSetsDataState='loading';request=new Promise(()=>{});return request;}});
+  d.document.querySelector=()=>({scrollTo(){}});
+  ['renderMusicShowDetailState','showMusicShowDetail'].forEach(name=>load(ctx,name));
+  ctx.renderMusicShowDetailState('error','232');host.querySelector('button').events.click();
+  assert.equal(host.querySelector('section').dataset.musicShowsState,'loading');assert.equal(requests,1);
+});

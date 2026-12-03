@@ -17261,14 +17261,23 @@ function getMusicShowRouteCode(show) {
   return normalizeSetCode(
     show?.setCode ||
     getSetCodeFromDateValue(show?.rawDate || show?.date || show?.show_date || show?.eventDate) ||
-    show?.showId ||
-    show?.show_id ||
+    show?.showId || show?.show_id ||
     ""
   );
 }
 
 function getMusicShowRouteUrl(show) {
-  return `/music/shows/${encodeURIComponent(getMusicShowRouteCode(show))}`;
+  return `/music/shows/${encodeURIComponent(getMusicShowIdValue(show) || getMusicShowRouteCode(show))}`;
+}
+
+function findCanonicalMusicShowById(showId) {
+  const target = normalizeSetCode(showId); if (!target || musicShowsSetsDataState !== "live") return null;
+  const rows = getMusicShowsIndexRows(), exact = rows.filter(show => normalizeSetCode(getMusicShowIdValue(show)) === target);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  const aliases = rows.filter(show => [show.setCode, show.slug,
+    getSetCodeFromDateValue(show.rawDate || show.date || show.show_date || show.eventDate)]
+    .some(value => value && normalizeSetCode(value) === target));
+  return aliases.length === 1 ? aliases[0] : null;
 }
 
 function findMusicShowById(showId) {
@@ -17852,7 +17861,7 @@ function createMusicShowsStateTemplates() {
   return templates;
 }
 
-function selectMusicShowDetailHook(show) {
+function selectMusicShowDetailHook(show, image = null, kind = "") {
   if (!musicActivityPanel || !show) {
     return;
   }
@@ -17860,6 +17869,7 @@ function selectMusicShowDetailHook(show) {
   const showId = getMusicShowIdValue(show);
   const showRoute = getMusicShowRouteUrl(showId ? { showId } : show);
   musicActivityPanel.dataset.selectedShowRoute = showRoute;
+  musicShowSelectionPreview = image?.complete && image.naturalWidth > 0 ? { id: showId, image, kind: kind || image.parentElement?.dataset.imageKind || (image.src === show.capturedPoster ? "poster" : "photo"), at: performance.now() } : null;
   navigateToRoute(showRoute, {
     historyState: {
       fromShowsArchive: true,
@@ -18232,6 +18242,9 @@ function initSynchronicityArchiveDrawer(viewport) {
   };
   const finishSelection = (view, focus = true) => {
     if (state.selectionView !== view) return;
+    if (view.canonical && (view.context !== v3RouteContext || view.entry !== v3RouteContext.entry || !available())) {
+      clearSelectionFade(view); return;
+    }
     layer.hidden = view.show;
     layer.inert = view.show;
     clearSelectionFade(view);
@@ -18251,6 +18264,10 @@ function initSynchronicityArchiveDrawer(viewport) {
       }
     }
     synchronicityMemoriesSession?.sync?.();
+    if (view.canonical && view.show) {
+      const image = view.selection.panel.querySelector(".synchronicity-show-artwork img");
+      selectMusicShowDetailHook(view.selection.memory.show, image);
+    }
   };
   const playSelection = view => {
     const position = Math.max(0, Math.min(320, Number(view.fade.currentTime) || 0));
@@ -18299,9 +18316,11 @@ function initSynchronicityArchiveDrawer(viewport) {
     const session = synchronicityMemoriesSession;
     const origin = document.activeElement;
     state.scrollTop = content.scrollTop;
+    if (origin && !origin.id) origin.id = "synchronicity-timeline-" + encodeURIComponent(getMusicShowIdValue(show));
+    state.canonicalOrigin = { focus: origin?.id || "", selectedShow: "", fromTimeline: false };
     const selection = session?.selectShow?.(show);
-    if (!selection) return;
-    const view = { session, selection, origin, show: true, fade: null, animations: null };
+    if (!selection) { state.canonicalOrigin = null; return; }
+    const view = { session, selection, origin, show: true, fade: null, animations: null, canonical: true, context: v3RouteContext, entry: v3RouteContext.entry };
     state.selectionView = view;
     viewport.dataset.archiveSelectedShow = "";
     exchangeSelection(view);
@@ -18360,7 +18379,7 @@ function initSynchronicityArchiveDrawer(viewport) {
   state.releaseSelection = session => {
     const view = state.selectionView;
     if (!view || (session && view.session !== session)) return;
-    view.show = false;
+    view.canonical = false; view.show = false;
     setExpanded(true);
     finishSelection(view, false);
   };
@@ -18446,6 +18465,56 @@ function clearSynchronicityMemories() {
   delete session.stage.dataset.memoryCount;
   delete session.stage.dataset.memoryMotion;
   delete session.stage.dataset.memorySelected;
+}
+
+let canonicalMusicShowSession = null;
+let musicShowSelectionPreview = null;
+
+function createSynchronicityShowPanel(show, options) {
+  const current = options.isCurrent, canonical = options.canonical === true;
+  const panel = document.createElement("article"); panel.className = "synchronicity-show";
+  const title = document.createElement("h2"); title.id = canonical ? "show-detail-title" : "synchronicity-selected-title";
+  title.className = "synchronicity-show-title"; title.tabIndex = -1;
+  title.textContent = show.capturedName || "Show name unavailable"; panel.setAttribute("aria-labelledby", title.id);
+  const artwork = document.createElement("div"); artwork.className = "synchronicity-show-artwork"; artwork.textContent = "Image unavailable";
+  const showImage = (image, kind) => {
+    if (!current() || !image) return;
+    const preview = image.cloneNode(); preview.alt = (kind === "poster" ? "Show poster for " : "Concert photograph from ") + title.textContent;
+    preview.draggable = false; artwork.replaceChildren(preview); artwork.dataset.imageKind = kind;
+  };
+  showImage(options.image, options.kind);
+  const date = document.createElement("p"); date.className = "synchronicity-show-date";
+  date.textContent = getSynchronicityTimelineDate(show) ? getMusicShowDateLabel(show) : "Date unavailable";
+  const venue = document.createElement("p"); venue.className = "synchronicity-show-venue";
+  const venueName = getMusicShowVenueName(show) || "Venue unavailable";
+  let location = getMusicShowDetailLocation(show);
+  if (canonical && location === "Location Pending") {
+    const recordedVenue = findMusicVenueById(show.venue_id || show.venueId);
+    if (recordedVenue) location = getMusicVenueLocationText(recordedVenue);
+  }
+  venue.textContent = venueName + (location && location !== "Location Pending" ? " * " + location : "");
+  const number = document.createElement("p"); number.className = "synchronicity-show-number";
+  const id = getMusicShowIdValue(show); number.textContent = id ? "Show #" + id : "Show number unavailable";
+  panel.append(artwork, title, date, venue, number);
+  if (canonical) {
+    const stats = document.createElement("div"); stats.className = "synchronicity-show-stats";
+    stats.append(createShowDetailStat("Bands", formatMusicShowDetailStatValue(getMusicShowDetailBandCount(show))),
+      createShowDetailStat("Photos", formatMusicShowDetailStatValue(getMusicShowDetailPhotoCount(show))));
+    panel.append(stats);
+  } else {
+    const actions = document.createElement("div"); actions.className = "synchronicity-show-actions";
+    const leave = document.createElement("button"); leave.type = "button"; leave.textContent = "RETURN TO ECHOES";
+    leave.addEventListener("click", options.onReturn); actions.append(leave); panel.append(actions);
+  }
+  const bill = createSynchronicityBill(show, current, { canonical }); panel.append(bill.element);
+  return { element: panel, title, bill, showImage };
+}
+
+function clearCanonicalMusicShowDetail() {
+  const session = canonicalMusicShowSession; canonicalMusicShowSession = null;
+  if (!session) return;
+  session.view?.bill.dispose(); session.cancelImage?.(); session.observer?.disconnect();
+  cancelAnimationFrame(session.frame); document.removeEventListener("visibilitychange", session.sync);
 }
 
 function prepareSynchronicityMemories() {
@@ -18716,59 +18785,13 @@ function prepareSynchronicityMemories() {
     stage.dataset.memorySelected = memory.id;
     for (const item of session.results) if (item.frame) item.frame.inert = true;
 
-    const panel = document.createElement("article");
-    panel.className = "synchronicity-show";
-    panel.setAttribute("aria-labelledby", "synchronicity-selected-title");
-    selection.panel = panel;
-    const artwork = document.createElement("div");
-    artwork.className = "synchronicity-show-artwork";
-    artwork.textContent = "Image unavailable";
-    const title = document.createElement("h2");
-    title.id = "synchronicity-selected-title";
-    title.className = "synchronicity-show-title";
-    title.tabIndex = -1;
-    title.textContent = memory.show.capturedName || "Show name unavailable";
-    const showImage = (image, kind) => {
-      if (!current() || session.selection !== selection || !image) return;
-      const preview = image.cloneNode();
-      preview.alt = (kind === "poster" ? "Show poster for " : "Concert photograph from ") + title.textContent;
-      preview.draggable = false;
-      artwork.replaceChildren(preview);
-      artwork.dataset.imageKind = kind;
-    };
-    selection.showImage = showImage;
-    // Keep a decoded, same-show photograph visible while its explicit poster loads.
-    showImage(memory.image, memory.kind);
-    const date = document.createElement("p");
-    date.className = "synchronicity-show-date";
-    date.textContent = getSynchronicityTimelineDate(memory.show) ? getMusicShowDateLabel(memory.show) : "Date unavailable";
-    const venue = document.createElement("p");
-    venue.className = "synchronicity-show-venue";
-    const venueName = getMusicShowVenueName(memory.show) || "Venue unavailable";
-    const location = getMusicShowDetailLocation(memory.show);
-    venue.textContent = venueName + (location && location !== "Location Pending" ? " * " + location : "");
-    const number = document.createElement("p");
-    number.className = "synchronicity-show-number";
-    const showId = getMusicShowIdValue(memory.show);
-    number.textContent = showId ? "Show #" + showId : "Show number unavailable";
-    const actions = document.createElement("div");
-    actions.className = "synchronicity-show-actions";
-    const leave = document.createElement("button");
-    leave.type = "button";
-    leave.textContent = "RETURN TO ECHOES";
-    leave.addEventListener("click", returnToEchoes);
-    actions.append(leave);
-    if (showId) {
-      const details = document.createElement("button");
-      details.type = "button";
-      details.textContent = "VIEW SHOW DETAILS";
-      details.addEventListener("click", () => selectMusicShowDetailHook(memory.show));
-      actions.append(details);
-    }
-    selection.bill = createSynchronicityBill(memory.show, () => current() && session.selection === selection);
-    panel.append(artwork, title, date, venue, number, actions, selection.bill.element);
-    stage.append(panel);
-    selection.bill.sync();
+    const view = createSynchronicityShowPanel(memory.show, {
+      isCurrent: () => current() && session.selection === selection,
+      image: memory.image, kind: memory.kind, onReturn: returnToEchoes
+    });
+    const panel = view.element, title = view.title;
+    selection.panel = panel; selection.bill = view.bill; selection.showImage = view.showImage;
+    stage.append(panel); selection.bill.sync();
     if (fromTimeline) viewport.scrollTop = 0;
     else title.focus({ preventScroll: true });
 
@@ -18776,7 +18799,7 @@ function prepareSynchronicityMemories() {
     if ((!memory.image || memory.kind !== "poster") && usable(poster) && poster !== memory.image?.src) {
       // At most one poster lookup per memory, shared across repeated selections.
       memory.posterPreview ||= decode(poster);
-      memory.posterPreview.then(image => showImage(image, "poster"));
+      memory.posterPreview.then(image => selection.showImage(image, "poster"));
     }
     return selection;
   };
@@ -18809,7 +18832,8 @@ function prepareSynchronicityMemories() {
     frame.type = "button";
     frame.className = "synchronicity-memory";
     frame.setAttribute("aria-label", show.capturedName ? "Show details for " + show.capturedName : "Show details for this performance");
-    frame.addEventListener("click", () => selectMemory(memory));
+    frame.id = "synchronicity-memory-" + encodeURIComponent(id);
+    frame.addEventListener("click", () => selectMusicShowDetailHook(show, memory.image, memory.kind));
     frame.inert = Boolean(session.selection);
     frame.dataset.memoryShowId = id;
     frame.dataset.memoryKind = kind;
@@ -18986,6 +19010,7 @@ function createSynchronicityTimeline(rows, allRows) {
         entry.className = "synchronicity-timeline-entry";
         const id = getMusicShowIdValue(show);
         entry.dataset.timelineShowId = id;
+        entry.id = "synchronicity-timeline-" + encodeURIComponent(id);
         entry.disabled = !id || musicShowsSetsDataState !== "live";
         const thumb = document.createElement("span");
         thumb.className = "synchronicity-timeline-thumb";
@@ -20010,27 +20035,32 @@ function getSynchronicityBillEntries(show) {
 }
 
 // Reuse the Show Detail carousel; this owner supplies scene lifetime and Nexus presentation.
-function createSynchronicityBill(show, isCurrent) {
+function createSynchronicityBill(show, isCurrent, options = {}) {
   let disposed = false;
   const entries = getSynchronicityBillEntries(show);
   const candidatePoster = String(show.capturedPoster || show.poster || "").trim();
   const poster = isMusicShowPosterImageSrc(candidatePoster) && candidatePoster !== SET_GALLERY_NO_POSTER_IMAGE_SRC ? candidatePoster : "";
   const section = createShowDetailBandsOnBill(show, {
     isCurrent: () => !disposed && isCurrent(),
-    albumOnly: true,
-    albums: entries.map(entry => ({ ...entry.album, band: entry.name })),
+    albumOnly: true, showDetailSource: options.canonical === true,
+    albums: entries.map(entry => ({ ...entry.album, band: entry.name, band_id: entry.id || entry.album?.band_id || entry.album?.bandId })),
+    getBandRoute: options.canonical ? index => {
+      const id = entries[index]?.id || entries[index]?.album?.band_id || entries[index]?.album?.bandId;
+      return id ? getBandRouteUrl(id) : "";
+    } : undefined,
     getGalleryRoute: (_album, index) => entries[index].route,
     // Only the live Synchronicity selection opts into the Shell-owned transfer.
     getDataConduitIntent: (event, card, destination, albumId) =>
       !disposed && isCurrent() ? createShellDataConduitIntent(event, card, destination, albumId) : null,
-    historyState: { fromSetsArchive: true, setsArchiveUrl: "/music/shows" },
+    historyState: options.canonical ? { fromShowDetail: true, showDetailUrl: getMusicShowRouteUrl(show) } : { fromSetsArchive: true, setsArchiveUrl: "/music/shows" },
   });
   section.classList.add("synchronicity-bill");
-  section.setAttribute("aria-labelledby", "synchronicity-bill-title");
-  const title = section.querySelector(".show-detail-bill-title");
-  title.id = "synchronicity-bill-title";
+  const titleId = options.canonical ? "synchronicity-canonical-bill-title" : "synchronicity-bill-title";
+  section.setAttribute("aria-labelledby", titleId);
+  const title = section.querySelector(".show-detail-bill-title"); title.id = titleId;
   title.textContent = "BANDS ON THE BILL";
-  section.querySelector(".show-detail-bill-active-name").remove();
+  if (!options.canonical) section.querySelector(".show-detail-bill-active-name").remove();
+  else section.querySelector(".show-detail-bill-active-name").id = "synchronicity-canonical-band";
   const heading = document.createElement("h3");
   heading.className = "synchronicity-bill-heading";
   heading.textContent = "RECONSTRUCTED MEMORY";
@@ -20042,6 +20072,7 @@ function createSynchronicityBill(show, isCurrent) {
   for (const [index, card] of cards.entries()) {
     const preview = card.__showSetPreview;
     const entry = entries[index];
+    if (options.canonical) card.id = "synchronicity-show-set-" + encodeURIComponent(getMusicShowIdValue(show) + "|" + (entry.album ? getMusicShowAlbumPreviewAlbumId(entry.album) : entry.id || entry.name));
     card.querySelectorAll(".show-set-card-meta > :not(.show-detail-bill-count)").forEach(item => item.remove());
     const count = getMusicShowDetailCountCandidate(preview.album.photo_count, preview.album.photoCount,
       preview.album.photos, preview.album.image_count, preview.album.imageCount);
@@ -20049,8 +20080,7 @@ function createSynchronicityBill(show, isCurrent) {
     const photoLabel = count === null ? "Photo count unavailable" : count.toLocaleString() + " Photos";
     countLabel.textContent = entry.album ? photoLabel : "Captured photography unavailable";
     const action = card.querySelector(".show-set-card-action");
-    action.textContent = "CLICK TO VIEW";
-    action.hidden = !entry.route;
+    if (action) { action.textContent = "CLICK TO VIEW"; action.hidden = !entry.route; }
     if (!entry.route) {
       // Keep pointer events available to the swipe viewport without advertising a gallery link.
       card.setAttribute("aria-disabled", "true");
@@ -20715,141 +20745,57 @@ function createShowDetailRelationships(relationships) {
 }
 
 function renderMusicShowDetailState(stateName = "empty", showId = "") {
-  if (!showDetail) {
-    return;
+  if (!showDetail) return;
+  clearCanonicalMusicShowDetail();
+  const section = document.createElement("section"); section.className = "synchronicity-show show-detail-state";
+  section.dataset.musicShowsState = stateName; section.setAttribute("role", stateName === "error" ? "alert" : "status");
+  const title = document.createElement("h2"); title.className = "synchronicity-show-title";
+  title.textContent = stateName === "loading" ? "Loading Show Archive" : stateName === "error" ? "Unable To Load Archive Data" : "Archive Record Unavailable";
+  const text = document.createElement("p"); text.textContent = stateName === "loading" ? "Archive show records are being prepared."
+    : stateName === "error" ? "Unable to load archive data." : "No matching archive record was found.";
+  section.append(title, text);
+  if (stateName === "error") {
+    const actions = document.createElement("div"); actions.className = "synchronicity-show-actions";
+    const retry = document.createElement("button"); retry.type = "button"; retry.textContent = "Retry Shows";
+    retry.addEventListener("click", () => { requestMusicShowsSetsData(); showMusicShowDetail(showId); }); actions.append(retry); section.append(actions);
   }
-
-  cleanupShowSetCardPreviews();
-  const isLoading = stateName === "loading";
-  const isError = stateName === "error";
-  const backButton = document.createElement("button");
-  backButton.className = "show-detail-back";
-  backButton.type = "button";
-  backButton.textContent = "Back";
-  backButton.addEventListener("click", returnToMusicShowsArchive);
-
-  const stateSection = document.createElement("section");
-  stateSection.className = `show-detail-state show-detail-state--${stateName}`;
-  stateSection.dataset.musicShowsState = stateName;
-  stateSection.append(createMusicV3StateCard(stateName, "musicShows", {
-    title: isLoading
-      ? "Loading Show Archive"
-      : isError
-        ? "Unable To Load Archive Data"
-        : "Archive Record Unavailable",
-    text: isLoading
-      ? "Archive show records are being prepared."
-      : isError
-        ? "Unable to load archive data."
-        : "No matching archive record was found.",
-    detail: showId ? `Show: ${showId}` : "",
-    onRetry: isError ? () => {
-      requestMusicShowsSetsData();
-      showMusicShowDetail(showId);
-    } : undefined,
-    retryLabel: "Retry Shows",
-  }));
-  showDetail.replaceChildren(backButton, stateSection);
+  showDetail.replaceChildren(section);
 }
 
 function renderMusicShowDetail(show) {
-  if (!showDetail || !show) {
-    return;
+  if (!showDetail || !show) return;
+  if (canonicalMusicShowSession?.context === v3RouteContext && canonicalMusicShowSession.show === show) { canonicalMusicShowSession.sync(); return; }
+  clearCanonicalMusicShowDetail();
+  const context = v3RouteContext, entry = context.entry, id = getMusicShowIdValue(show);
+  const session = { context, entry, show, focused: false, frame: 0 }; canonicalMusicShowSession = session;
+  const current = () => canonicalMusicShowSession === session && v3RouteContext === context && v3RouteContext.entry === entry
+    && getRouteFromUrl().name === "show-detail" && showDetail.isConnected;
+  const hint = musicShowSelectionPreview; musicShowSelectionPreview = null;
+  const image = hint?.id === id && performance.now() - hint.at < 5000 ? hint.image : null;
+  const view = createSynchronicityShowPanel(show, { canonical: true, isCurrent: current, image, kind: hint?.kind || "photo" }); session.view = view;
+  showDetail.dataset.showId = id; showDetail.setAttribute("aria-labelledby", view.title.id); showDetail.replaceChildren(view.element);
+  const sync = () => {
+    if (!current()) return;
+    view.bill.sync();
+    if (!session.focused && !context.snapshot && !document.hidden && !showDetail.closest('[hidden],[inert],[aria-hidden="true"]')
+      && !document.documentElement.hasAttribute("data-v3-booting") && getComputedStyle(showDetail).visibility !== "hidden") {
+      view.title.focus({ preventScroll: true }); session.focused = document.activeElement === view.title;
+    }
+  }; session.sync = sync;
+  session.observer = new MutationObserver(sync);
+  for (let node = showDetail; node; node = node.parentElement) session.observer.observe(node, { attributes: true, attributeFilter: ["hidden","inert","aria-hidden","data-v3-booting"] });
+  document.addEventListener("visibilitychange", sync); session.frame = requestAnimationFrame(sync);
+  const poster = String(show.capturedPoster || show.poster || "").trim();
+  if (isMusicShowPosterImageSrc(poster) && poster !== SET_GALLERY_NO_POSTER_IMAGE_SRC && poster !== image?.src) {
+    const preview = new Image(); let done = false;
+    const cancel = () => { if (done) return; done = true; clearTimeout(timer); preview.onload = preview.onerror = null; preview.removeAttribute("src"); };
+    const timer = setTimeout(cancel, 8000); session.cancelImage = cancel;
+    preview.decoding = "async"; preview.referrerPolicy = "strict-origin-when-cross-origin";
+    preview.onerror = cancel; preview.onload = async () => {
+      try { if (preview.decode) await preview.decode(); } catch { cancel(); return; }
+      if (!done && current() && preview.naturalWidth && preview.naturalHeight) { view.showImage(preview, "poster"); cancel(); }
+    }; preview.src = poster;
   }
-
-  cleanupShowSetCardPreviews();
-  const relationships = getMusicShowRelationshipSnapshot(show);
-  const showTitle = show.capturedName || "Show name unavailable";
-  const showVenue = getMusicShowDetailVenue(show);
-  const recordedLocation = getMusicShowDetailLocation(show);
-  const venueRecord = findMusicVenueById(show.venue_id || show.venueId);
-  const showLocation = recordedLocation === "Location Pending" && venueRecord
-    ? getMusicVenueLocationText(venueRecord) : recordedLocation;
-  const showIdValue = getMusicShowIdValue(show) || "Show Pending";
-  const bandCount = getMusicShowDetailBandCount(show);
-  const photoCount = getMusicShowDetailPhotoCount(show);
-  showDetail.dataset.showId = relationships.show_id;
-  showDetail.dataset.venueId = relationships.venue_id;
-  showDetail.dataset.galleryEntryId = relationships.archive_meta.gallery_entry_id;
-  showDetail.dataset.lightboxEntryId = relationships.archive_meta.lightbox_entry_id;
-
-  const backButton = document.createElement("button");
-  backButton.className = "show-detail-back";
-  backButton.type = "button";
-  backButton.textContent = "Back";
-  backButton.addEventListener("click", returnToMusicShowsArchive);
-
-  const hero = document.createElement("section");
-  hero.className = "show-detail-hero";
-  hero.setAttribute("aria-labelledby", "show-detail-title");
-
-  const poster = document.createElement("div");
-  poster.className = "show-detail-poster";
-  poster.setAttribute("role", "img");
-  poster.setAttribute("aria-label", `${showTitle} poster`);
-
-  const posterImage = document.createElement("img");
-  posterImage.className = "show-detail-poster-image";
-  posterImage.alt = "";
-  posterImage.loading = "eager";
-  posterImage.decoding = "async";
-  posterImage.hidden = true;
-
-  const posterFallback = document.createElement("span");
-  posterFallback.className = "show-detail-poster-fallback";
-  posterFallback.textContent = "No Poster Available";
-  poster.append(posterImage, posterFallback);
-  setMusicShowPosterImage(posterImage, getMusicShowDetailCoverSrc(show), posterFallback);
-
-  const copy = document.createElement("div");
-  copy.className = "show-detail-copy";
-
-  const eyebrow = document.createElement("p");
-  eyebrow.className = "show-detail-eyebrow";
-  eyebrow.textContent = "Show Detail";
-
-  const title = document.createElement("h3");
-  title.className = "show-detail-title";
-  title.id = "show-detail-title";
-  title.textContent = showTitle;
-
-  const details = document.createElement("div");
-  details.className = "show-detail-lines";
-
-  [getMusicShowDateLabel(show), showVenue, showLocation].forEach((detailText) => {
-    const detail = document.createElement("p");
-    detail.className = "show-detail-line";
-    detail.textContent = detailText;
-    details.append(detail);
-  });
-
-  const stats = document.createElement("div");
-  stats.className = "show-detail-stats";
-  stats.append(
-    createShowDetailStat("Show ID", showIdValue),
-    createShowDetailStat("Bands", formatMusicShowDetailStatValue(bandCount)),
-    createShowDetailStat("Photos", formatMusicShowDetailStatValue(photoCount))
-  );
-
-  copy.append(eyebrow, title, details, stats);
-  hero.append(poster, copy);
-
-  const entries = getSynchronicityBillEntries(show);
-  const bill = createShowDetailBandsOnBill(show, {
-    showDetailSource: true,
-    albums: entries.map(entry => ({ ...entry.album, band: entry.name, band_id: entry.id || entry.album?.band_id || entry.album?.bandId })),
-    getGalleryRoute: (_album, index) => entries[index].route,
-    getBandRoute: index => {
-      const { id, album } = entries[index];
-      const bandId = id || String(album?.band_id || album?.bandId || "").trim();
-      return bandId ? getBandRouteUrl(bandId) : "";
-    },
-  });
-
-  showDetail.replaceChildren(backButton, hero, bill);
-  window.requestAnimationFrame(() => {
-    primeActiveShowSetCardPreview(showDetail);
-  });
 }
 
 function renderUnusedShowDetailLegacyPreview(show, relationships) {
@@ -21049,10 +20995,7 @@ function renderUnusedShowDetailLegacyPreview(show, relationships) {
 function showMusicShowDetail(showId, options = {}) {
   const context = v3RouteContext;
   const routeShowCode = normalizeSetCode(showId);
-  const show = musicShowsSetsDataState === "live"
-    ? getMusicShowsIndexRows().find(record => normalizeSetCode(getMusicShowIdValue(record)) === routeShowCode)
-      || findMusicShowById(routeShowCode)
-    : null;
+  const show = findCanonicalMusicShowById(routeShowCode);
   if (show) {
     renderMusicShowDetail(show);
   } else {
@@ -21078,12 +21021,7 @@ function showMusicShowDetail(showId, options = {}) {
       showMusicShowDetail(routeShowCode, { skipDataRequest: true });
     });
   }
-  if (musicNexusShell && !v3RouteContext.snapshot) {
-    musicNexusShell.scrollTo({
-      top: 0,
-      behavior: reducedMotion.matches ? "auto" : "smooth",
-    });
-  }
+  if (!v3RouteContext.snapshot) document.querySelector("[data-synchronicity-viewport]")?.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function setPeopleIndexVisible(isVisible) {
@@ -21551,13 +21489,14 @@ function captureMusicResumeState(route) {
   }
   if(route.name==='show-detail'){
     const card=showDetail.querySelector('.show-set-carousel-slide.is-active .show-set-card');
-    return {albumRoute:card?.dataset.showAlbumRoute || '',billBand:card?.dataset.bandId || ''};
+    return {albumRoute:card?.dataset.showAlbumRoute || '',billBand:card?.dataset.bandId || '',focus:document.activeElement?.id || ''};
   }
   if(route.name==='sets-archive')return {selectedSet:activeSetRow?.dataset.setCode || ''};
 
   if(route.name==='set-detail')return captureSetDossierState();
   if(route.name==='music-shows')return {query:activeMusicShowsSearch,year:activeMusicShowsYearFilter,state:activeMusicShowsStateFilter,venue:activeMusicShowsVenueFilter,
-    selectedShow:synchronicityMemoriesSession?.selection?.id || '',fromTimeline:synchronicityMemoriesSession?.selection?.fromTimeline === true,
+    focus:synchronicityArchiveDrawer?.canonicalOrigin?.focus || document.activeElement?.id || '',
+    selectedShow:synchronicityArchiveDrawer?.canonicalOrigin ? '' : synchronicityMemoriesSession?.selection?.id || '',fromTimeline:!synchronicityArchiveDrawer?.canonicalOrigin && synchronicityMemoriesSession?.selection?.fromTimeline === true,
     billBand:synchronicityMemoriesSession?.selection?.bill?.element.querySelector('.show-set-carousel-slide.is-active .show-set-card')?.dataset.bandId || '',
     drawerOpen:synchronicityArchiveDrawer?.open === true,drawerExpanded:synchronicityArchiveDrawer?.expanded === true,
     drawerScroll:synchronicityArchiveDrawer?.scrollTop || 0,years:synchronicityTimeline.expanded ? [...synchronicityTimeline.expanded] : null};
@@ -21701,6 +21640,11 @@ function restoreMusicResumeState(route,ui) {
       const album=v3Text(ui.albumRoute);
       const index=cards.findIndex(card=>band ? card.dataset.bandId===band : album && card.dataset.showAlbumRoute===album);
       if(index>=0)showDetail.querySelectorAll('.show-detail-bill-dots button')[index]?.click();
+      const focus = document.getElementById(v3Text(ui.focus));
+      if (focus && showDetail.contains(focus)) {
+        if (focus.closest('[hidden],[inert],[aria-hidden="true"]') || document.documentElement.hasAttribute("data-v3-booting") || getComputedStyle(focus).visibility === "hidden") return false;
+        focus.focus({ preventScroll: true }); if (document.activeElement !== focus) return false;
+      }
     }else{
       if(pending(musicShowsSetsDataState)||pending(musicBandsIndex.dataset.bandsDataState))return false;
       const row=getSetsRows().find(row=>row.dataset.setCode===normalizeSetCode(v3Text(ui.selectedSet)));
@@ -21717,8 +21661,15 @@ function restoreMusicResumeState(route,ui) {
         return synchronicityArchiveDrawer?.restoreLocalHistory?.(true,{...ui,selectedShow:''},true) === true;
       return musicShowsSetsDataState==='error';
     }
-    if(!ui.selectedShow && !ui.drawerOpen)return true;
-    return synchronicityArchiveDrawer?.restoreSetReturn?.(ui) === true;
+    if (ui.selectedShow || ui.drawerOpen) {
+      if (synchronicityArchiveDrawer?.restoreSetReturn?.(ui) !== true) return false;
+    }
+    if (ui.focus) {
+      const focus = document.getElementById(v3Text(ui.focus));
+      if (!focus || focus.closest('[hidden],[inert],[aria-hidden="true"]') || document.documentElement.hasAttribute("data-v3-booting") || getComputedStyle(focus).visibility === "hidden") return false;
+      focus.focus({ preventScroll: true }); if (document.activeElement !== focus) return false;
+    }
+    return true;
   }
   if(route.name==='music'){
     settleMusicResumeLanding();

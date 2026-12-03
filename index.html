@@ -258,11 +258,11 @@
           root.classList.add("has-entered-hub", "is-module-view");
           root.dataset.shellRoute = "set-detail";
         }
-        if (routePath === "/music/shows") {
+        if (routePath === "/music/shows" || /^\/music\/shows\/[^/]+$/.test(routePath)) {
           const root = document.currentScript.parentElement;
           root.classList.remove("is-home-route");
           root.classList.add("has-entered-hub", "is-module-view");
-          root.dataset.shellRoute = "music-shows";
+          root.dataset.shellRoute = routePath === "/music/shows" ? "music-shows" : "show-detail";
         }
         if (routePath === "/music/people" || /^\/music\/people\/[^/]+$/.test(routePath)) {
           const root = document.currentScript.parentElement;
@@ -798,7 +798,7 @@
       </section>
 
       </template>
-      <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname))) { const t=document.getElementById("home-presentation-template"); t.before(t.content); }</script>
+      <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows(?:\/[^/]+)?)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname))) { const t=document.getElementById("home-presentation-template"); t.before(t.content); }</script>
 
       <section class="portfolio-hub" aria-labelledby="portfolio-title" aria-hidden="true" inert>
         <h2 class="sr-only" id="portfolio-title">Portfolio Entry Stage</h2>
@@ -1649,7 +1649,7 @@
           </article>
         </section>
         </template>
-        <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname)) || /^\/music\/*$/.test(location.pathname) || /^\/wrestling\/shows\/[^/]+\/match-[^/]+\/photo\/[^/]+\/*$/.test(location.pathname)) { const t=document.getElementById('music-presentation-template'); t.before(t.content); }</script>
+        <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows(?:\/[^/]+)?)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname)) || /^\/music\/*$/.test(location.pathname) || /^\/wrestling\/shows\/[^/]+\/match-[^/]+\/photo\/[^/]+\/*$/.test(location.pathname)) { const t=document.getElementById('music-presentation-template'); t.before(t.content); }</script>
         <section class="ring-archive-shell" aria-label="Ring Archive" aria-hidden="true" inert data-ring-archive-shell>
 
           <section class="ring-archive-activity" aria-labelledby="ring-activity-title">
@@ -3197,7 +3197,7 @@
       </span>
     </footer>
     </template>
-    <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname))) { const t=document.getElementById('shell-rail-template'); t.before(t.content); }</script>
+    <script>if (!(/^\/music(?:\/bands(?:\/[^/]+)?|\/shows(?:\/[^/]+)?)?\/*$/.test(location.pathname) || /^\/wrestling(?:\/|$)/.test(location.pathname))) { const t=document.getElementById('shell-rail-template'); t.before(t.content); }</script>
 
     <button
       class="global-menu-backdrop"

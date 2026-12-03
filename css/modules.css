@@ -35894,3 +35894,17 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
   .person-detail-screen .person-photo-focus .set-focus-toolbar { grid-area: 3 / 2; }
   .person-detail-screen .person-photo-readout { width: clamp(16rem, 38vw, 36rem); }
 }
+
+
+/* The canonical route uses the same selected Synchronicity panel and scroller. */
+.synchronicity-viewport[data-canonical-show] { overflow-y: auto; }
+.synchronicity-viewport[data-canonical-show] > :not([data-show-detail]) { display: none; }
+.synchronicity-viewport > .show-detail-screen {
+  display: block; width: 100%; max-width: none; height: auto; min-height: 0;
+  margin: 0; padding: 0; border: 0; background: none; overflow: visible; contain: none;
+}
+.synchronicity-show-stats { display: flex; justify-content: center; gap: 2rem; margin: 14px auto; }
+.synchronicity-show-stats .show-detail-stat { border: 0; background: none; padding: 0; }
+.synchronicity-viewport .show-detail-state { border: 0; background: none; }
+.site-shell[data-shell-route="show-detail"] .public-home { overflow: hidden; }
+.site-shell[data-shell-route="show-detail"] .home-frame { display: none; }
