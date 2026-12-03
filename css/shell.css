@@ -13621,6 +13621,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   initial-value: 0%;
 }
 .zhento-ethereal-veil {
+  /* Keep one composited overlay from manifestation through the final fade. */
+  opacity: 1;
+  will-change: opacity;
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -13643,7 +13646,8 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 .zhento-ethereal-veil__cover {
   inset: 0;
-  /* Full opaque backing is reached before routing; the release mask is installed only after readiness. */
+  /* The mask is closed from mount; only its opening changes after destination readiness. */
+  will-change: opacity;
   background:
     radial-gradient(ellipse 32% 52% at 47% 45%, rgb(187 218 238 / .62), transparent 73%),
     radial-gradient(ellipse 25% 70% at 14% 16%, rgb(var(--veil-origin) / .65), transparent 74%),
@@ -13680,7 +13684,7 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 /* Hidden cycle boundaries overlap across the field; no per-strand transforms or filters. */
 .zhento-ethereal-veil__strand { opacity: 0; }
-.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .07; }
+.zhento-ethereal-veil__ribbon { stroke: currentColor; opacity: .055; }
 
 /* Veil stages never enter the existing emitter convergence phases. */
 .site-shell[data-zhento-veil] :is(.portfolio-engine-left-core, .portfolio-engine-reactor) {
