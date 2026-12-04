@@ -6465,9 +6465,11 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: 0 },
     ], { easing: "cubic-bezier(.42,0,.2,1)" }));
     // Open the same luminous crossing with cached curved edges, not a repainted mask.
-    // The backing stays opaque until this ready-only release; its fade reveals Harmony through the membrane.
+    // Let the aperture part before the backing becomes translucent, so Harmony emerges through it.
+    // This opacity-only hold is about 174ms with the existing easing; geometry and duration stay unchanged.
     curtains.forEach((curtain, index) => release(curtain, [
       { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      { opacity: 1, offset: .12 },
       { opacity: .5, offset: .35 },
       { opacity: 0, transform: `translate3d(${index ? 78 : -78}%, 0, 0)`, offset: .88 },
       { opacity: 0, transform: `translate3d(${index ? 78 : -78}%, 0, 0)` },
