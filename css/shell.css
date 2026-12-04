@@ -13641,7 +13641,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__curtain {
   position: absolute;
   inset: 0;
-  will-change: transform;
+  /* Concealment is independent of the translucent, moving color layers inside. */
+  background: #131a2b;
+  will-change: transform, opacity;
   /* Fixed, overlapping masks: no gradient stop or mask geometry changes per frame. */
   -webkit-mask-image: radial-gradient(ellipse 50% 72% at 100% 45%, transparent 90%, #000 100%);
   mask-image: radial-gradient(ellipse 50% 72% at 100% 45%, transparent 90%, #000 100%);
@@ -13702,11 +13704,10 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__body::before,
 .zhento-ethereal-veil__body::after {
   background:
-    radial-gradient(ellipse 34% 49% at 45% 47%, rgb(187 218 238 / .55), transparent 73%),
-    radial-gradient(ellipse 22% 67% at 29% 33%, rgb(var(--veil-hue) / .65), transparent 74%),
-    radial-gradient(ellipse 24% 60% at 72% 70%, rgb(var(--veil-hue) / .35), transparent 76%),
-    radial-gradient(ellipse 54% 92% at 20% 72%, #15152f 18%, rgb(var(--veil-hue) / .28) 44%, #29384d 52%, #52657d 58%, rgb(var(--veil-hue) / .2) 64%, #131a2b 82%),
-    #131a2b;
+    radial-gradient(ellipse 34% 49% at 45% 47%, rgb(187 218 238 / .22), transparent 82%),
+    radial-gradient(ellipse 22% 67% at 29% 33%, rgb(var(--veil-hue) / .34), transparent 84%),
+    radial-gradient(ellipse 24% 60% at 72% 70%, rgb(var(--veil-hue) / .18), transparent 86%),
+    radial-gradient(ellipse 54% 92% at 20% 72%, transparent 18%, rgb(var(--veil-hue) / .09) 38%, rgb(123 166 194 / .18) 54%, rgb(var(--veil-hue) / .09) 66%, transparent 86%);
 }
 .zhento-ethereal-veil__light::before,
 .zhento-ethereal-veil__light::after {
@@ -13719,9 +13720,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__destination::before,
 .zhento-ethereal-veil__destination::after {
   background:
-    radial-gradient(ellipse 24% 62% at 66% 62%, rgb(var(--veil-hue) / .58), transparent 70%),
-    radial-gradient(ellipse 20% 44% at 47% 45%, rgb(213 255 248 / .38), rgb(var(--veil-hue) / .16) 42%, transparent 74%),
-    radial-gradient(ellipse 58% 89% at 16% 74%, transparent 50%, rgb(var(--veil-hue) / .14) 58%, transparent 67%);
+    radial-gradient(ellipse 24% 62% at 66% 62%, rgb(var(--veil-hue) / .32), transparent 80%),
+    radial-gradient(ellipse 20% 44% at 47% 45%, rgb(213 255 248 / .24), rgb(var(--veil-hue) / .11) 42%, transparent 82%),
+    radial-gradient(ellipse 58% 89% at 16% 74%, transparent 44%, rgb(var(--veil-hue) / .08) 58%, transparent 74%);
   transform-origin: 47% 45%;
   will-change: transform, opacity;
 }

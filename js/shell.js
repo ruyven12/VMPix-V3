@@ -6305,11 +6305,9 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     const bodies = curtains.map(curtain => curtain.firstElementChild);
     for (const node of [...bodies, light, destination]) {
       fly(node, palette, { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::after" });
-      // Transparent atmosphere crossfades; opaque bodies retain their backing.
-      if (!bodies.includes(node)) {
-        fly(node, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
-          { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::before" });
-      }
+      // Every colored layer is translucent; the existing curtains own opaque concealment.
+      fly(node, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
+        { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::before" });
     }
     for (const strand of depth.querySelectorAll(".zhento-ethereal-veil__strand")) {
       fly(strand.firstElementChild, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
@@ -6327,7 +6325,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     });
     const bodyMotion = fieldMotion(.8, .6, 1.4, .022, 1.055);
     for (const body of bodies) {
-      // Both halves share every frame; overscan keeps their backing continuously opaque.
+      // Both translucent halves share every frame above the stationary curtain backing.
       fly(body, bodyMotion, { duration: 6200, iterations: Infinity, easing: "linear" });
     }
     for (const [node, motion, duration] of [
@@ -6463,11 +6461,12 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: 0 },
     ], { easing: "cubic-bezier(.42,0,.2,1)" }));
     // Open the same luminous crossing with cached curved edges, not a repainted mask.
-    // The overlap is fully opaque at rest and both panels clear the viewport before cleanup.
+    // The backing stays opaque until this ready-only release; its fade reveals Harmony through the membrane.
     curtains.forEach((curtain, index) => release(curtain, [
-      { transform: "translate3d(0, 0, 0)" },
-      { transform: `translate3d(${index ? 78 : -78}%, 0, 0)`, offset: .88 },
-      { transform: `translate3d(${index ? 78 : -78}%, 0, 0)` },
+      { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      { opacity: .5, offset: .35 },
+      { opacity: 0, transform: `translate3d(${index ? 78 : -78}%, 0, 0)`, offset: .88 },
+      { opacity: 0, transform: `translate3d(${index ? 78 : -78}%, 0, 0)` },
     ], { easing: "cubic-bezier(.3,0,.4,1)" }));
     release(destination, [
       { opacity: .62, transform: "translate3d(-1%, -1%, 0) scale(1.2)" },
