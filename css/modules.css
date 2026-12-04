@@ -4289,9 +4289,9 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   padding-inline: 0.25rem;
 }
 
-/* 10px below the original outlined capitals: H2.16 reduction plus 6px. */
+/* Half the H2.17 lettering width; SVG height follows proportionally. */
 .harmony-title > [data-harmony-title-cut="main"] {
-  width: calc(100% - 9.25rem);
+  width: calc(50% - 4.625rem);
   margin-inline: auto;
 }
 
@@ -4330,7 +4330,7 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   .harmony-arrival__identity { max-width: 26rem; }
   .harmony-title .harmony-title__wide { position: absolute; width: 0; height: 0; overflow: hidden; }
   .harmony-title .harmony-title__compact { display: block; }
-  .harmony-title > [data-harmony-title-cut="main"] { width: calc(100% - 5rem); }
+  .harmony-title > [data-harmony-title-cut="main"] { width: calc(50% - 2.5rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {
