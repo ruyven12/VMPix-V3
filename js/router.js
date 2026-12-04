@@ -784,6 +784,7 @@ function syncRoute(route, options = {}) {
 
   if (route.name === "music-venues") {
     showMusicNexus({ initialSection: "venues", currentView: "Venues" });
+    setDocumentTitle("The Music Venue Archive - Voodoo Media");
     if (options.shouldCanonicalize !== false) {
       replaceRouteUrl(route.canonicalUrl);
     }

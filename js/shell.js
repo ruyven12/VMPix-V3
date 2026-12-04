@@ -7660,6 +7660,7 @@ function showMusicNexus(options = {}) {
   }
   setHubChromeHidden(true);
   const initialSection = options.initialSection || "landing";
+  if (initialSection === "landing") setDocumentTitle("Zhento/Music Archive - Voodoo Media");
   if (initialSection === "landing" && typeof showMusicNexusLanding === "function") {
     if (!options.fromPortfolioTransport) {
       resetZhentoLandingSelection();
