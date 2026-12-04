@@ -7433,11 +7433,72 @@ function setVenueDetailVisible(isVisible) {
   }
 }
 
+// Content-only reveal: observe the Shell's opening; never advance its readiness or handoff.
+let harmonyTitleReveal = null;
+function finishHarmonyTitleReveal() {
+  const reveal = harmonyTitleReveal;
+  harmonyTitleReveal = null;
+  reveal?.observer.disconnect();
+  reveal?.events.abort();
+  reveal?.animations.forEach(animation => animation.cancel());
+  harmonyArrival?.removeAttribute("data-harmony-title");
+}
+
+function prepareHarmonyTitleReveal() {
+  finishHarmonyTitleReveal();
+  if (reducedMotion.matches || v3RouteContext.skipEntryAnimation) return;
+  const cuts = [...harmonyArrival.querySelectorAll("[data-harmony-title-cut]")];
+  if (cuts.length !== 2) return;
+  const reveal = { animations: [], events: new AbortController(), context: v3RouteContext, started: false };
+  const sync = () => {
+    if (harmonyTitleReveal !== reveal) return;
+    if (harmonyArrival.hidden || reveal.context !== v3RouteContext || getRouteFromUrl().name !== "music-venues" || reducedMotion.matches) {
+      finishHarmonyTitleReveal();
+      return;
+    }
+    if (reveal.started) return;
+    const entry = shell.dataset.zhentoRhythmEntry;
+    if (entry && entry !== "veil-revealing") return;
+    reveal.started = true;
+    // Harbor is visible first. Both cuts finish around the end of the existing opening.
+    const lead = entry === "veil-revealing" ? 420 : 120;
+    const epoch = document.timeline.currentTime;
+    cuts.forEach((cut, index) => {
+      const ink = cut.querySelector(".harmony-title__ink");
+      const options = { duration: index ? 360 : 520, delay: lead + (index ? 280 : 0), easing: "cubic-bezier(.2,.72,.18,1)", fill: "both" };
+      const slant = getComputedStyle(cut).getPropertyValue("--harmony-title-slant").trim();
+      const opposite = -parseFloat(slant) + "deg";
+      const animations = [
+        cut.animate([{ transform: `translateX(-110%) skewX(${slant})` }, { transform: `translateX(0%) skewX(${slant})` }], options),
+        ink.animate([{ transform: `skewX(${opposite}) translateX(110%)` }, { transform: `skewX(${opposite}) translateX(0%)` }], options),
+      ];
+      animations.forEach(animation => { animation.startTime = epoch; reveal.animations.push(animation); });
+    });
+    harmonyArrival.dataset.harmonyTitle = "running";
+    Promise.all(reveal.animations.map(animation => animation.finished)).then(() => {
+      if (harmonyTitleReveal === reveal) finishHarmonyTitleReveal();
+    }).catch(() => { if (harmonyTitleReveal === reveal) finishHarmonyTitleReveal(); });
+  };
+  reveal.observer = new MutationObserver(sync);
+  harmonyTitleReveal = reveal;
+  harmonyArrival.dataset.harmonyTitle = "waiting";
+  reveal.observer.observe(shell, { attributes: true, attributeFilter: ["data-zhento-rhythm-entry", "data-shell-route"] });
+  const options = { signal: reveal.events.signal };
+  reducedMotion.addEventListener("change", sync, options);
+  window.addEventListener("pagehide", finishHarmonyTitleReveal, options);
+  sync();
+}
+
 function setHarmonyArrivalVisible(isVisible) {
   if (!harmonyArrival) return;
+  const entering = isVisible && harmonyArrival.hidden;
   harmonyArrival.hidden = !isVisible;
   musicNexusShell?.classList.toggle("is-harmony-arrival", isVisible);
-  if (isVisible) scheduleMusicVenueConnectors();
+  if (!isVisible) finishHarmonyTitleReveal();
+  else {
+    if (entering) prepareHarmonyTitleReveal();
+    scheduleMusicVenueConnectors();
+  }
 }
 
 function setMusicVenueIndexVisible(isVisible) {

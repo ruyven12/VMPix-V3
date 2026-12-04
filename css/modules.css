@@ -4277,24 +4277,59 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   text-align: center;
 }
 
-.harmony-arrival__identity h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.65rem, min(6.9vw, 8vh), 4.4rem);
-  font-weight: 400;
-  line-height: 1.09;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
-  text-shadow: 0 2px 16px #080e20;
-  text-wrap: balance;
+.harmony-arrival__identity {
+  width: min(100%, 70rem);
+  min-width: 0;
 }
 
-.harmony-arrival__identity p {
-  margin: 0.5rem 0 0;
-  color: #e3e6fb;
-  font-size: clamp(0.85rem, 2.2vw, 1.1rem);
-  letter-spacing: 0.08em;
-  text-shadow: 0 1px 8px #080e20;
+/* Static outlines stay still while two opposing transforms expose a slanted cut. */
+.harmony-title {
+  --harmony-title-slant: -10deg;
+  width: 100%;
+  padding-inline: 0.25rem;
+}
+
+.harmony-title__cut {
+  overflow: hidden;
+  transform: skewX(var(--harmony-title-slant));
+}
+
+.harmony-title__ink {
+  transform: skewX(calc(-1 * var(--harmony-title-slant)));
+}
+
+.harmony-title svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.harmony-title .harmony-title__compact { display: none; }
+
+.harmony-title__caption {
+  width: clamp(15.5rem, 42vw, 28rem);
+  max-width: 100%;
+  margin: 0.35rem auto 0;
+}
+
+[data-harmony-title="waiting"] .harmony-title__cut {
+  transform: translateX(-110%) skewX(var(--harmony-title-slant));
+}
+
+[data-harmony-title="waiting"] .harmony-title__ink {
+  transform: skewX(calc(-1 * var(--harmony-title-slant))) translateX(110%);
+}
+
+@media (max-width: 40rem) {
+  .harmony-arrival__identity { max-width: 26rem; }
+  .harmony-title .harmony-title__wide { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .harmony-title .harmony-title__compact { display: block; }
+  .harmony-title__caption { margin-top: 0.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-harmony-title] .harmony-title__cut { transform: skewX(var(--harmony-title-slant)); }
+  [data-harmony-title] .harmony-title__ink { transform: skewX(calc(-1 * var(--harmony-title-slant))); }
 }
 
 .harmony-arrival__sigil {
