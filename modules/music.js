@@ -7435,7 +7435,7 @@ function setVenueDetailVisible(isVisible) {
 
 // Content-only reveal: observe the Shell's opening; never advance its readiness or handoff.
 const HARMONY_TITLE_TIMING = Object.freeze({
-  veilLead: 420, directLead: 120, swipe: 700, subtitleLead: 350, subtitle: 460,
+  veilLead: 420, directLead: 120, swipe: 700,
   settle: 180, accent: 520, hold: 1100, dissolve: 850,
 });
 let harmonyTitleReveal = null;
@@ -7453,9 +7453,10 @@ function finishHarmonyTitleReveal(dissolved = false) {
 function prepareHarmonyTitleReveal() {
   finishHarmonyTitleReveal();
   if (reducedMotion.matches || v3RouteContext.skipEntryAnimation) return;
-  const cuts = [...harmonyArrival.querySelectorAll("[data-harmony-title-cut]")];
+  const cut = harmonyArrival.querySelector('[data-harmony-title-cut="main"]');
+  const ink = cut?.querySelector(".harmony-title__ink");
   const lockup = harmonyArrival.querySelector(".harmony-title");
-  if (cuts.length !== 2 || !lockup) return;
+  if (!cut || !ink || !lockup) return;
   const reveal = { animations: [], events: new AbortController(), context: v3RouteContext, started: false };
   const sync = () => {
     if (harmonyTitleReveal !== reveal) return;
@@ -7471,18 +7472,15 @@ function prepareHarmonyTitleReveal() {
     const timing = HARMONY_TITLE_TIMING;
     const lead = entry === "veil-revealing" ? timing.veilLead : timing.directLead;
     const epoch = document.timeline.currentTime;
-    cuts.forEach((cut, index) => {
-      const ink = cut.querySelector(".harmony-title__ink");
-      const options = { duration: index ? timing.subtitle : timing.swipe, delay: lead + (index ? timing.subtitleLead : 0), easing: "cubic-bezier(.2,.72,.18,1)", fill: "both" };
-      const slant = getComputedStyle(cut).getPropertyValue("--harmony-title-slant").trim();
-      const opposite = -parseFloat(slant) + "deg";
-      const animations = [
-        cut.animate([{ transform: `translateX(-110%) skewX(${slant})` }, { transform: `translateX(0%) skewX(${slant})` }], options),
-        ink.animate([{ transform: `skewX(${opposite}) translateX(110%)` }, { transform: `skewX(${opposite}) translateX(0%)` }], options),
-      ];
-      animations.forEach(animation => { animation.startTime = epoch; reveal.animations.push(animation); });
-    });
-    const readable = lead + Math.max(timing.swipe, timing.subtitleLead + timing.subtitle);
+    const options = { duration: timing.swipe, delay: lead, easing: "cubic-bezier(.2,.72,.18,1)", fill: "both" };
+    const slant = getComputedStyle(cut).getPropertyValue("--harmony-title-slant").trim();
+    const opposite = -parseFloat(slant) + "deg";
+    const animations = [
+      cut.animate([{ transform: `translateX(-110%) skewX(${slant})` }, { transform: `translateX(0%) skewX(${slant})` }], options),
+      ink.animate([{ transform: `skewX(${opposite}) translateX(110%)` }, { transform: `skewX(${opposite}) translateX(0%)` }], options),
+    ];
+    animations.forEach(animation => { animation.startTime = epoch; reveal.animations.push(animation); });
+    const readable = lead + timing.swipe;
     const accentStart = readable + timing.settle;
     // A small, short-lived edge accent: no brightness flash or persistent filter surface.
     const accent = lockup.animate([
