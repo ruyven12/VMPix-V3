@@ -7436,7 +7436,7 @@ function setVenueDetailVisible(isVisible) {
 // Content-only reveal: observe the Shell's opening; never advance its readiness or handoff.
 const HARMONY_TITLE_TIMING = Object.freeze({
   veilLead: 420, directLead: 120, swipe: 700,
-  settle: 180, accent: 520, hold: 1100, dissolve: 850,
+  settle: 180, accent: 520, hold: 733, dissolve: 850,
 });
 let harmonyTitleReveal = null;
 function finishHarmonyTitleReveal(dissolved = false) {
@@ -7482,17 +7482,22 @@ function prepareHarmonyTitleReveal() {
     animations.forEach(animation => { animation.startTime = epoch; reveal.animations.push(animation); });
     const readable = lead + timing.swipe;
     const accentStart = readable + timing.settle;
-    // A small, short-lived edge accent: no brightness flash or persistent filter surface.
+    // Harmony's teal builds into the lettering and halo, then dissolves with the title.
+    // Only the existing small title gradient changes; its SVG geometry stays static.
+    const accentOptions = { duration: timing.accent, delay: accentStart, easing: "ease-in-out", fill: "forwards" };
     const accent = lockup.animate([
-      { filter: "drop-shadow(0 0 2px rgba(187,225,242,0))" },
-      { filter: "drop-shadow(0 0 2px rgba(187,225,242,.42))", offset: .45 },
-      { filter: "drop-shadow(0 0 2px rgba(187,225,242,0))" },
-    ], { duration: timing.accent, delay: accentStart, easing: "ease-in-out", fill: "none" });
+      { filter: "drop-shadow(0 0 2px rgba(91,216,204,0)) drop-shadow(0 0 8px rgba(91,216,204,0))" },
+      { filter: "drop-shadow(0 0 2px rgba(91,216,204,.95)) drop-shadow(0 0 8px rgba(91,216,204,.75))" },
+    ], accentOptions);
+    const tint = [...lockup.querySelectorAll("#harmony-title-metal stop")].map(stop => stop.animate([
+      { stopColor: stop.getAttribute("stop-color") },
+      { stopColor: "#5BD8CC" },
+    ], accentOptions));
     const dissolve = lockup.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: timing.dissolve, delay: accentStart + timing.accent + timing.hold,
       easing: "cubic-bezier(.4,0,.35,1)", fill: "forwards",
     });
-    for (const animation of [accent, dissolve]) {
+    for (const animation of [accent, ...tint, dissolve]) {
       animation.startTime = epoch;
       reveal.animations.push(animation);
     }
