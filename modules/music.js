@@ -7434,21 +7434,28 @@ function setVenueDetailVisible(isVisible) {
 }
 
 // Content-only reveal: observe the Shell's opening; never advance its readiness or handoff.
+const HARMONY_TITLE_TIMING = Object.freeze({
+  veilLead: 420, directLead: 120, swipe: 700, subtitleLead: 350, subtitle: 460,
+  settle: 180, accent: 520, hold: 1100, dissolve: 850,
+});
 let harmonyTitleReveal = null;
-function finishHarmonyTitleReveal() {
+function finishHarmonyTitleReveal(dissolved = false) {
   const reveal = harmonyTitleReveal;
   harmonyTitleReveal = null;
   reveal?.observer.disconnect();
   reveal?.events.abort();
+  // Commit the invisible resting state before releasing the animation's final frame.
+  if (dissolved === true) harmonyArrival.dataset.harmonyTitle = "complete";
+  else harmonyArrival?.removeAttribute("data-harmony-title");
   reveal?.animations.forEach(animation => animation.cancel());
-  harmonyArrival?.removeAttribute("data-harmony-title");
 }
 
 function prepareHarmonyTitleReveal() {
   finishHarmonyTitleReveal();
   if (reducedMotion.matches || v3RouteContext.skipEntryAnimation) return;
   const cuts = [...harmonyArrival.querySelectorAll("[data-harmony-title-cut]")];
-  if (cuts.length !== 2) return;
+  const lockup = harmonyArrival.querySelector(".harmony-title");
+  if (cuts.length !== 2 || !lockup) return;
   const reveal = { animations: [], events: new AbortController(), context: v3RouteContext, started: false };
   const sync = () => {
     if (harmonyTitleReveal !== reveal) return;
@@ -7460,12 +7467,13 @@ function prepareHarmonyTitleReveal() {
     const entry = shell.dataset.zhentoRhythmEntry;
     if (entry && entry !== "veil-revealing") return;
     reveal.started = true;
-    // Harbor is visible first. Both cuts finish around the end of the existing opening.
-    const lead = entry === "veil-revealing" ? 420 : 120;
+    // Preserve the opening lead-in; the longer title sequence never holds up the Veil.
+    const timing = HARMONY_TITLE_TIMING;
+    const lead = entry === "veil-revealing" ? timing.veilLead : timing.directLead;
     const epoch = document.timeline.currentTime;
     cuts.forEach((cut, index) => {
       const ink = cut.querySelector(".harmony-title__ink");
-      const options = { duration: index ? 360 : 520, delay: lead + (index ? 280 : 0), easing: "cubic-bezier(.2,.72,.18,1)", fill: "both" };
+      const options = { duration: index ? timing.subtitle : timing.swipe, delay: lead + (index ? timing.subtitleLead : 0), easing: "cubic-bezier(.2,.72,.18,1)", fill: "both" };
       const slant = getComputedStyle(cut).getPropertyValue("--harmony-title-slant").trim();
       const opposite = -parseFloat(slant) + "deg";
       const animations = [
@@ -7474,9 +7482,25 @@ function prepareHarmonyTitleReveal() {
       ];
       animations.forEach(animation => { animation.startTime = epoch; reveal.animations.push(animation); });
     });
+    const readable = lead + Math.max(timing.swipe, timing.subtitleLead + timing.subtitle);
+    const accentStart = readable + timing.settle;
+    // A small, short-lived edge accent: no brightness flash or persistent filter surface.
+    const accent = lockup.animate([
+      { filter: "drop-shadow(0 0 2px rgba(187,225,242,0))" },
+      { filter: "drop-shadow(0 0 2px rgba(187,225,242,.42))", offset: .45 },
+      { filter: "drop-shadow(0 0 2px rgba(187,225,242,0))" },
+    ], { duration: timing.accent, delay: accentStart, easing: "ease-in-out", fill: "none" });
+    const dissolve = lockup.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: timing.dissolve, delay: accentStart + timing.accent + timing.hold,
+      easing: "cubic-bezier(.4,0,.35,1)", fill: "forwards",
+    });
+    for (const animation of [accent, dissolve]) {
+      animation.startTime = epoch;
+      reveal.animations.push(animation);
+    }
     harmonyArrival.dataset.harmonyTitle = "running";
     Promise.all(reveal.animations.map(animation => animation.finished)).then(() => {
-      if (harmonyTitleReveal === reveal) finishHarmonyTitleReveal();
+      if (harmonyTitleReveal === reveal) finishHarmonyTitleReveal(true);
     }).catch(() => { if (harmonyTitleReveal === reveal) finishHarmonyTitleReveal(); });
   };
   reveal.observer = new MutationObserver(sync);

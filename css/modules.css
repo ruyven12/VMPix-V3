@@ -4289,6 +4289,12 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   padding-inline: 0.25rem;
 }
 
+/* Reduce the outlined capitals by about 4px without changing their geometry. */
+.harmony-title > [data-harmony-title-cut="main"] {
+  width: calc(100% - 3.7rem);
+  margin-inline: auto;
+}
+
 .harmony-title__cut {
   overflow: hidden;
   transform: skewX(var(--harmony-title-slant));
@@ -4307,9 +4313,15 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
 .harmony-title .harmony-title__compact { display: none; }
 
 .harmony-title__caption {
-  width: clamp(15.5rem, 42vw, 28rem);
+  width: clamp(13.5rem, calc(42vw - 3.875rem), 24.125rem);
   max-width: 100%;
-  margin: 0.35rem auto 0;
+  margin: 0 auto;
+}
+
+/* Retain the header's space and accessible text after the visual lockup dissolves. */
+[data-harmony-title="complete"] .harmony-title {
+  opacity: 0;
+  pointer-events: none;
 }
 
 [data-harmony-title="waiting"] .harmony-title__cut {
@@ -4324,10 +4336,12 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   .harmony-arrival__identity { max-width: 26rem; }
   .harmony-title .harmony-title__wide { position: absolute; width: 0; height: 0; overflow: hidden; }
   .harmony-title .harmony-title__compact { display: block; }
-  .harmony-title__caption { margin-top: 0.2rem; }
+  .harmony-title > [data-harmony-title-cut="main"] { width: calc(100% - 2rem); }
+  .harmony-title__caption { margin-top: -0.1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-harmony-title] .harmony-title { opacity: 1; filter: none; }
   [data-harmony-title] .harmony-title__cut { transform: skewX(var(--harmony-title-slant)); }
   [data-harmony-title] .harmony-title__ink { transform: skewX(calc(-1 * var(--harmony-title-slant))); }
 }
