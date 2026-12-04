@@ -6115,13 +6115,55 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       exit: "translate3d(-2%, -2%, 650px) rotate(3deg)" },
   ];
 
-  // Crop a fixed piece of each existing cubic once, using its control hull for tight bounds.
-  // No live dash, path, color or layout updates are needed to transport a strand.
+  // Shape and cache each stream once. Animation never updates paths, strokes or layout.
   const splitCurve = (points, t) => {
     const mix = (a, b) => a.map((value, axis) => value + (b[axis] - value) * t);
     const a = mix(points[0], points[1]), b = mix(points[1], points[2]), c = mix(points[2], points[3]);
     const d = mix(a, b), e = mix(b, c), f = mix(d, e);
     return [[points[0], a, d, f], [f, e, c, points[3]]];
+  };
+  const organicStream = (points, signature, stroke) => {
+    const phase = signature * 2.3999632297;
+    const frequency = 1.2 + (signature * 7 % 11) * .07;
+    const amplitude = Math.min(8, Math.hypot(points[3][0] - points[0][0],
+      points[3][1] - points[0][1]) * (.016 + signature % 7 * .0015));
+    const anchors = Array.from({ length: 13 }, (_, index) => {
+      const t = index / 12, u = 1 - t;
+      const position = [0, 1].map(axis => u ** 3 * points[0][axis]
+        + 3 * u * u * t * points[1][axis] + 3 * u * t * t * points[2][axis] + t ** 3 * points[3][axis]);
+      const tangent = [0, 1].map(axis => 3 * u * u * (points[1][axis] - points[0][axis])
+        + 6 * u * t * (points[2][axis] - points[1][axis]) + 3 * t * t * (points[3][axis] - points[2][axis]));
+      const magnitude = Math.hypot(...tangent) || 1;
+      // An uneven, smooth bend within the original arc; the crossing and exit stay fixed.
+      const bend = amplitude * Math.sin(Math.PI * t) ** 1.4
+        * (.78 * Math.sin(t * Math.PI * 2 * frequency + phase)
+          + .22 * Math.sin(t * Math.PI * 2 * (frequency * 2.3) - phase * .7));
+      return [position[0] - tangent[1] / magnitude * bend,
+        position[1] + tangent[0] / magnitude * bend];
+    });
+    const edges = [-1, 1].map(side => anchors.map((position, index) => {
+      const before = anchors[Math.max(0, index - 1)], after = anchors[Math.min(12, index + 1)];
+      const dx = after[0] - before[0], dy = after[1] - before[1], magnitude = Math.hypot(dx, dy) || 1;
+      const t = index / 12;
+      const radius = stroke * .58 * Math.sin(Math.PI * t) ** (.55 + signature % 5 * .09)
+        * (.9 + .1 * Math.sin(t * Math.PI * 3 + phase));
+      return [position[0] - side * dy / magnitude * radius, position[1] + side * dx / magnitude * radius];
+    }));
+    // Shared tangent handles keep the secondary bends soft, including the tapered silhouette.
+    const hull = [];
+    const point = value => value.map(coordinate => coordinate.toFixed(3)).join(" ");
+    const spline = values => values.slice(1).map((end, index) => {
+      const start = values[index], before = values[Math.max(0, index - 1)];
+      const after = values[Math.min(values.length - 1, index + 2)];
+      const a = start.map((value, axis) => value + (end[axis] - before[axis]) / 6);
+      const b = end.map((value, axis) => value - (after[axis] - start[axis]) / 6);
+      hull.push(start, a, b, end);
+      return "C" + point(a) + " " + point(b) + " " + point(end);
+    }).join(" ");
+    const d = "M" + point(anchors[0]) + " " + spline(anchors);
+    const returnEdge = edges[1].slice().reverse();
+    const core = "M" + point(edges[0][0]) + " " + spline(edges[0]) + " L" + point(returnEdge[0]) + " " + spline(returnEdge) + " Z";
+    return { d, core, hull };
   };
   const planeWidth = window.innerWidth * 1.24, planeHeight = window.innerHeight * 1.24;
   const planeMarkup = planes.map((plane, planeIndex) => {
@@ -6131,11 +6173,14 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       const cubic = Array.from({ length: 4 }, (_, index) => values.slice(index * 2, index * 2 + 2));
       const points = splitCurve(splitCurve(cubic, .08)[1], (.62 + length * .5 - .08) / .92)[0];
       const ribbon = plane.name === "far" ? 0 : 11 + (path * 5 + planeIndex * 3) % 20;
+      const signature = planeIndex * 16 + order;
+      const stroke = Number((plane.width * [.74, 1.1, .9, 1.22, .82][(order + planeIndex) % 5]).toFixed(2));
+      const geometry = organicStream(points, signature, stroke);
       const pad = Math.max(4, ribbon / 2 + 2);
-      const x = Math.min(...points.map(point => point[0])) - pad;
-      const y = Math.min(...points.map(point => point[1])) - pad;
-      const width = Math.max(...points.map(point => point[0])) + pad - x;
-      const height = Math.max(...points.map(point => point[1])) + pad - y;
+      const x = Math.min(...geometry.hull.map(point => point[0])) - pad;
+      const y = Math.min(...geometry.hull.map(point => point[1])) - pad;
+      const width = Math.max(...geometry.hull.map(point => point[0])) + pad - x;
+      const height = Math.max(...geometry.hull.map(point => point[1])) + pad - y;
       const rayX = (points[3][0] - 470) * planeWidth / 1000;
       const rayY = (points[3][1] - 450) * planeHeight / 1000;
       const rayLength = Math.hypot(rayX, rayY);
@@ -6144,13 +6189,15 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         window.innerHeight * .7 / Math.max(.001, Math.abs(unitY)));
       // Even the far plane at its smallest projection clears the viewport before fading.
       const projection = [800 / 1880, 800 / 1520, 800 / 1160][planeIndex];
-      const escape = (edge + Math.hypot(width * planeWidth, height * planeHeight) / 1000 * 1.5) / projection;
-      const point = value => value.map(coordinate => coordinate.toFixed(2)).join(" ");
+      // Keep the approved escape distance even when the sampled hull trims unused canvas space.
+      const travelWidth = Math.max(width, Math.max(...points.map(point => point[0])) - Math.min(...points.map(point => point[0])) + pad * 2);
+      const travelHeight = Math.max(height, Math.max(...points.map(point => point[1])) - Math.min(...points.map(point => point[1])) + pad * 2);
+      const escape = (edge + Math.hypot(travelWidth * planeWidth, travelHeight * planeHeight) / 1000 * 1.5) / projection;
       return {
         path, x, y, width, height, ribbon,
-        d: `M${point(points[0])} C${points.slice(1).map(point).join(" ")}`,
+        d: geometry.d, core: geometry.core,
         first: points[0], last: points[3],
-        stroke: Number((plane.width * [.74, 1.1, .9, 1.22, .82][(order + planeIndex) % 5]).toFixed(2)),
+        acceleration: 2.86 + (signature * .61803398875 % 1) * .28,
         endX: unitX * escape, endY: unitY * escape,
         departure: (order * 151 + planeIndex * 103 + (path % 3) * 41) % 1440,
         period: Math.round([1820, 2130, 1970, 2280, 1640, 2070][(order + planeIndex * 2) % 6] * plane.pace),
@@ -6163,7 +6210,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         const width = Math.max(1, Math.ceil(stream.width * planeWidth / 1000 * ratio));
         const height = Math.max(1, Math.ceil(stream.height * planeHeight / 1000 * ratio));
-        const path = new Path2D(stream.d);
+        const path = new Path2D(stream.d), core = new Path2D(stream.core);
         stream.inks = [profile.origin, profile.destination].map((hue, index) => {
           const canvas = document.createElement("canvas");
           canvas.width = width;
@@ -6184,8 +6231,8 @@ function startZhentoEtherealVeil(entry, profile, promote) {
             context.stroke(path);
           }
           context.globalAlpha = 1;
-          context.lineWidth = stream.stroke;
-          context.stroke(path);
+          context.fillStyle = gradient;
+          context.fill(core);
           return canvas;
         });
         return `<span class="zhento-ethereal-veil__strand" style="left:${stream.x / 10}%;top:${stream.y / 10}%;width:${stream.width / 10}%;height:${stream.height / 10}%;transform-origin:${(470 - stream.x) / stream.width * 100}% ${(450 - stream.y) / stream.height * 100}%"></span>`;
@@ -6300,7 +6347,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       // Expand near the crossing, then accelerate beyond the viewport with hidden resets.
       plane.streams.forEach((stream, streamIndex) => {
         const flight = fly(streams[streamIndex], strandOffsets.map(offset => {
-          const travel = offset ** 3;
+          const travel = offset ** stream.acceleration;
           const opacity = offset < .12 ? Math.max(0, (offset - .02) / .1)
             : offset > .86 ? Math.max(0, (.97 - offset) / .11) : 1;
           return { offset, opacity,
