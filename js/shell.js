@@ -6323,14 +6323,10 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         + "%, 0) rotate(" + (turn * flow).toFixed(4) + "deg) scale(" + (scale + stretch * flow).toFixed(4)
         + ", " + (scale + stretch * swell).toFixed(4) + ")" };
     });
-    const bodyMotion = fieldMotion(1.4, .95, .8, .028, 1.055);
-    for (const body of bodies) {
-      // Both translucent halves share every frame above the stationary curtain backing.
-      fly(body, bodyMotion, { duration: 6200, iterations: Infinity, easing: "linear" });
-    }
+    // Distant pockets stay anchored; the existing wisps, crossing and strands provide parallax.
     for (const [node, motion, duration] of [
       [light, fieldMotion(.5, .35, 11, .12, 1.04), 3600],
-      [destination, fieldMotion(2.2, 1.4, -4, .055, 1.04), 4700],
+      [destination, fieldMotion(1.2, .8, 0, 0, 1), 4700],
     ]) {
       // Palette partners move together; opacity still belongs to the shared color progression.
       // These inner tracks continue through readiness and the existing outer release transforms.
@@ -6388,7 +6384,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     }), { duration: flightDuration, easing: "linear" });
     // The existing middle layer opens faster than the distant pockets; its inner drift stays continuous.
     const destinationTint = fly(destination, [
-      { opacity: 0, transform: "translate3d(2.5%, 1.5%, 0) scale(.72, .86)" },
+      { opacity: 0, transform: "translate3d(2.5%, 1.5%, 0) scale(.84, .9)" },
       { opacity: .12, offset: .2 }, { opacity: .32, offset: .55 },
       { opacity: .62, transform: "translate3d(-2.5%, -1%, 0) scale(1.26, 1.12)" },
     ]);
