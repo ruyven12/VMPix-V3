@@ -13711,9 +13711,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 .zhento-ethereal-veil__light::before,
 .zhento-ethereal-veil__light::after {
-  background: radial-gradient(ellipse 43% 49% at 50% 50%,
-    rgb(239 249 255 / .8) 0 3%, rgb(205 224 255 / .62) 9%,
-    rgb(var(--veil-hue) / .32) 23%, rgb(var(--veil-hue) / .2) 41%, transparent 70%);
+  background: radial-gradient(ellipse 24% 56% at 50% 50%,
+    rgb(228 242 255 / .52) 0%, rgb(207 226 251 / .4) 12%,
+    rgb(var(--veil-hue) / .23) 30%, rgb(var(--veil-hue) / .08) 56%, transparent 86%);
   transform-origin: center;
   will-change: transform, opacity;
 }

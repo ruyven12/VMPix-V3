@@ -6329,7 +6329,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       fly(body, bodyMotion, { duration: 6200, iterations: Infinity, easing: "linear" });
     }
     for (const [node, motion, duration] of [
-      [light, fieldMotion(.35, .25, 7.5, .08, 1.03), 3600],
+      [light, fieldMotion(.5, .35, 11, .12, 1.04), 3600],
       [destination, fieldMotion(1.15, .8, -2.5, .035, 1.04), 4700],
     ]) {
       // Palette partners move together; opacity still belongs to the shared color progression.
@@ -6374,14 +6374,18 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         flight.startTime = epoch;
       });
     });
-    // The luminous point grows past the viewport, using the Home entry's expanding-light language.
+    // Energy gathers on the existing ingress clock; transport continues alongside the strands.
     const illumination = fly(light, [
-      { opacity: .025, transform: "translate(-50%, -50%) scale(.025)" },
-      { opacity: .24, transform: "translate(-50%, -50%) scale(.09)", offset: .075 },
-      { opacity: .52, transform: "translate(-50%, -50%) scale(.3)", offset: .4 },
-      { opacity: .78, transform: "translate(-50%, -50%) scale(.78)", offset: .76 },
-      { opacity: .88, transform: "translate(-50%, -50%) scale(1.12)" },
+      { opacity: .025 }, { opacity: .14, offset: .075 },
+      { opacity: .42, offset: .4 }, { opacity: .72, offset: .76 }, { opacity: .84 },
     ], { easing: "linear" });
+    // Precomputed perspective expansion opens the narrow crossing toward the Listener.
+    // No new surface or per-frame work; the inner drift also stays alive during slow readiness.
+    const crossingFlight = fly(light, Array.from({ length: 17 }, (_, index) => {
+      const progress = index / 16;
+      return { transform: "translate(-50%, -50%) scale(" + (.055 + 1.665 * progress ** 1.65).toFixed(4)
+        + ", " + (.12 + 1.14 * progress ** 1.45).toFixed(4) + ")" };
+    }), { duration: flightDuration, easing: "linear" });
     // Teal is present in the moving energy before crossing, rather than applied as an arrival wash.
     const destinationTint = fly(destination, [
       { opacity: 0, transform: "translate3d(2%, 1%, 0) scale(.75)" },
@@ -6440,11 +6444,15 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       planeAppearances[index].cancel();
       return opacity;
     });
-    light.style.opacity = ".88";
-    light.style.transform = "translate(-50%, -50%) scale(1.12)";
+    // Carry the actual crossing pose into emergence, including a delayed destination.
+    const lightAppearance = getComputedStyle(light);
+    const lightOpacity = lightAppearance.opacity, lightTransform = lightAppearance.transform;
+    light.style.opacity = lightOpacity;
+    light.style.transform = lightTransform;
     destination.style.opacity = ".62";
     destination.style.transform = "translate3d(-1%, -1%, 0) scale(1.2)";
     illumination.cancel();
+    crossingFlight.cancel();
     destinationTint.cancel();
     const releases = [];
     const release = (node, frames, options) => {
@@ -6474,11 +6482,11 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: 0, transform: "translate3d(-3%, -2%, 0) scale(2.6)" },
     ]);
     release(light, [
-      { opacity: .88, transform: "translate(-50%, -50%) scale(1.12)" },
-      { opacity: .55, transform: "translate(-50%, -50%) scale(1.75)", offset: .36 },
-      { opacity: .12, transform: "translate(-50%, -50%) scale(2.55)", offset: .76 },
-      { opacity: 0, transform: "translate(-50%, -50%) scale(3)" },
-    ], { easing: "cubic-bezier(.3,0,.45,1)" });
+      { opacity: lightOpacity, transform: lightTransform },
+      { opacity: Number(lightOpacity) * .62, offset: .36 },
+      { opacity: Number(lightOpacity) * .14, offset: .76 },
+      { opacity: 0, transform: "translate(-50%, -50%) scale(2.85, 2.1)" },
+    ], { easing: "cubic-bezier(.3,.12,.55,1)" });
     await Promise.all(releases.map(animation => animation.ready));
     if (!current()) return;
     // One ready epoch parts the existing panels and releases Harmony; energy never pauses.
