@@ -6316,12 +6316,29 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         { duration: flightDuration, easing: "ease-in-out" });
       fly(strand.lastElementChild, palette, { duration: flightDuration, easing: "ease-in-out" });
     }
+    // Precompute a closed drift: no per-frame geometry or pause at alternating endpoints.
+    // Independent depths orbit the same crossing without moving the opaque reveal panels.
+    const fieldMotion = (x, y, turn, stretch, scale) => Array.from({ length: 17 }, (_, index) => {
+      const angle = (index % 16) / 16 * Math.PI * 2;
+      const flow = Math.sin(angle), swell = Math.cos(angle);
+      return { transform: "translate3d(" + (x * flow).toFixed(4) + "%, " + (y * swell).toFixed(4)
+        + "%, 0) rotate(" + (turn * flow).toFixed(4) + "deg) scale(" + (scale + stretch * flow).toFixed(4)
+        + ", " + (scale + stretch * swell).toFixed(4) + ")" };
+    });
+    const bodyMotion = fieldMotion(.8, .6, 1.4, .022, 1.055);
     for (const body of bodies) {
-      // Matched motion keeps both curtain halves one field. Overscan protects opaque coverage.
-      fly(body, [
-        { transform: "translate3d(-.8%, .7%, 0) rotate(-.65deg) scale(1.03)" },
-        { transform: "translate3d(.8%, -.6%, 0) rotate(.6deg) scale(1.05)" },
-      ], { duration: 4200, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+      // Both halves share every frame; overscan keeps their backing continuously opaque.
+      fly(body, bodyMotion, { duration: 6200, iterations: Infinity, easing: "linear" });
+    }
+    for (const [node, motion, duration] of [
+      [light, fieldMotion(.35, .25, 7.5, .08, 1.03), 3600],
+      [destination, fieldMotion(1.15, .8, -2.5, .035, 1.04), 4700],
+    ]) {
+      // Palette partners move together; opacity still belongs to the shared color progression.
+      // These inner tracks continue through readiness and the existing outer release transforms.
+      for (const pseudoElement of ["::before", "::after"]) {
+        fly(node, motion, { duration, iterations: Infinity, easing: "linear", pseudoElement });
+      }
     }
     const strandOffsets = [...new Set([.02, .12, .86, .97,
       ...Array.from({ length: 17 }, (_, index) => index / 16)])].sort((a, b) => a - b);

@@ -13702,26 +13702,28 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__body::before,
 .zhento-ethereal-veil__body::after {
   background:
-    radial-gradient(ellipse 32% 52% at 47% 45%, rgb(187 218 238 / .62), transparent 73%),
-    radial-gradient(ellipse 25% 70% at 14% 16%, rgb(var(--veil-hue) / .65), transparent 74%),
-    radial-gradient(ellipse 28% 64% at 91% 94%, rgb(var(--veil-hue) / .35), transparent 76%),
-    linear-gradient(119deg, #15152f 6%, rgb(var(--veil-hue) / .28) 31%, #202840 43%, #52657d 48%, rgb(var(--veil-hue) / .2) 58%, #131a2b 78%),
+    radial-gradient(ellipse 34% 49% at 45% 47%, rgb(187 218 238 / .55), transparent 73%),
+    radial-gradient(ellipse 22% 67% at 29% 33%, rgb(var(--veil-hue) / .65), transparent 74%),
+    radial-gradient(ellipse 24% 60% at 72% 70%, rgb(var(--veil-hue) / .35), transparent 76%),
+    radial-gradient(ellipse 54% 92% at 20% 72%, #15152f 18%, rgb(var(--veil-hue) / .28) 44%, #29384d 52%, #52657d 58%, rgb(var(--veil-hue) / .2) 64%, #131a2b 82%),
     #131a2b;
 }
 .zhento-ethereal-veil__light::before,
 .zhento-ethereal-veil__light::after {
-  background: radial-gradient(ellipse closest-side,
+  background: radial-gradient(ellipse 43% 49% at 50% 50%,
     rgb(239 249 255 / .8) 0 3%, rgb(205 224 255 / .62) 9%,
     rgb(var(--veil-hue) / .32) 23%, rgb(var(--veil-hue) / .2) 41%, transparent 70%);
-  will-change: opacity;
+  transform-origin: center;
+  will-change: transform, opacity;
 }
 .zhento-ethereal-veil__destination::before,
 .zhento-ethereal-veil__destination::after {
   background:
-    radial-gradient(ellipse 24% 62% at 76% 68%, rgb(var(--veil-hue) / .58), transparent 70%),
+    radial-gradient(ellipse 24% 62% at 66% 62%, rgb(var(--veil-hue) / .58), transparent 70%),
     radial-gradient(ellipse 20% 44% at 47% 45%, rgb(213 255 248 / .38), rgb(var(--veil-hue) / .16) 42%, transparent 74%),
-    linear-gradient(118deg, transparent 34%, rgb(var(--veil-hue) / .14) 45%, transparent 54%);
-  will-change: opacity;
+    radial-gradient(ellipse 58% 89% at 16% 74%, transparent 50%, rgb(var(--veil-hue) / .14) 58%, transparent 67%);
+  transform-origin: 47% 45%;
+  will-change: transform, opacity;
 }
 .zhento-ethereal-veil__ink {
   position: absolute;
