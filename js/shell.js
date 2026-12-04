@@ -6323,14 +6323,14 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         + "%, 0) rotate(" + (turn * flow).toFixed(4) + "deg) scale(" + (scale + stretch * flow).toFixed(4)
         + ", " + (scale + stretch * swell).toFixed(4) + ")" };
     });
-    const bodyMotion = fieldMotion(.8, .6, 1.4, .022, 1.055);
+    const bodyMotion = fieldMotion(1.4, .95, .8, .028, 1.055);
     for (const body of bodies) {
       // Both translucent halves share every frame above the stationary curtain backing.
       fly(body, bodyMotion, { duration: 6200, iterations: Infinity, easing: "linear" });
     }
     for (const [node, motion, duration] of [
       [light, fieldMotion(.5, .35, 11, .12, 1.04), 3600],
-      [destination, fieldMotion(1.15, .8, -2.5, .035, 1.04), 4700],
+      [destination, fieldMotion(2.2, 1.4, -4, .055, 1.04), 4700],
     ]) {
       // Palette partners move together; opacity still belongs to the shared color progression.
       // These inner tracks continue through readiness and the existing outer release transforms.
@@ -6386,11 +6386,11 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       return { transform: "translate(-50%, -50%) scale(" + (.055 + 1.665 * progress ** 1.65).toFixed(4)
         + ", " + (.12 + 1.14 * progress ** 1.45).toFixed(4) + ")" };
     }), { duration: flightDuration, easing: "linear" });
-    // Teal is present in the moving energy before crossing, rather than applied as an arrival wash.
+    // The existing middle layer opens faster than the distant pockets; its inner drift stays continuous.
     const destinationTint = fly(destination, [
-      { opacity: 0, transform: "translate3d(2%, 1%, 0) scale(.75)" },
+      { opacity: 0, transform: "translate3d(2.5%, 1.5%, 0) scale(.72, .86)" },
       { opacity: .12, offset: .2 }, { opacity: .32, offset: .55 },
-      { opacity: .62, transform: "translate3d(-1%, -1%, 0) scale(1.2)" },
+      { opacity: .62, transform: "translate3d(-2.5%, -1%, 0) scale(1.26, 1.12)" },
     ]);
     const coverage = fly(cover, [
       { opacity: 0 }, { opacity: .025, offset: .2 },
@@ -6450,7 +6450,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     light.style.opacity = lightOpacity;
     light.style.transform = lightTransform;
     destination.style.opacity = ".62";
-    destination.style.transform = "translate3d(-1%, -1%, 0) scale(1.2)";
+    destination.style.transform = "translate3d(-2.5%, -1%, 0) scale(1.26, 1.12)";
     illumination.cancel();
     crossingFlight.cancel();
     destinationTint.cancel();
@@ -6477,10 +6477,10 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       { opacity: 0, transform: `translate3d(${index ? 78 : -78}%, 0, 0)` },
     ], { easing: "cubic-bezier(.3,0,.4,1)" }));
     release(destination, [
-      { opacity: .62, transform: "translate3d(-1%, -1%, 0) scale(1.2)" },
+      { opacity: .62, transform: "translate3d(-2.5%, -1%, 0) scale(1.26, 1.12)" },
       { opacity: .22, offset: .5 },
-      { opacity: 0, transform: "translate3d(-3%, -2%, 0) scale(2.6)" },
-    ]);
+      { opacity: 0, transform: "translate3d(-7%, -4%, 0) scale(2.6, 1.85)" },
+    ], { easing: "cubic-bezier(.3,.16,.55,1)" });
     release(light, [
       { opacity: lightOpacity, transform: lightTransform },
       { opacity: Number(lightOpacity) * .62, offset: .36 },

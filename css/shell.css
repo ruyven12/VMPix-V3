@@ -13704,10 +13704,10 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__body::before,
 .zhento-ethereal-veil__body::after {
   background:
-    radial-gradient(ellipse 34% 49% at 45% 47%, rgb(187 218 238 / .22), transparent 82%),
-    radial-gradient(ellipse 22% 67% at 29% 33%, rgb(var(--veil-hue) / .34), transparent 84%),
-    radial-gradient(ellipse 24% 60% at 72% 70%, rgb(var(--veil-hue) / .18), transparent 86%),
-    radial-gradient(ellipse 54% 92% at 20% 72%, transparent 18%, rgb(var(--veil-hue) / .09) 38%, rgb(123 166 194 / .18) 54%, rgb(var(--veil-hue) / .09) 66%, transparent 86%);
+    radial-gradient(ellipse 26% 34% at 31% 36%, rgb(187 218 238 / .1), transparent 85%),
+    radial-gradient(ellipse 27% 34% at 68% 28%, rgb(8 17 32 / .22), transparent 84%),
+    radial-gradient(ellipse 33% 73% at 19% 76%, transparent 28%, rgb(var(--veil-hue) / .08) 46%, rgb(var(--veil-hue) / .16) 56%, transparent 80%),
+    radial-gradient(ellipse 31% 24% at 70% 76%, rgb(8 17 32 / .18), transparent 86%);
 }
 .zhento-ethereal-veil__light::before,
 .zhento-ethereal-veil__light::after {
@@ -13720,9 +13720,9 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .zhento-ethereal-veil__destination::before,
 .zhento-ethereal-veil__destination::after {
   background:
-    radial-gradient(ellipse 24% 62% at 66% 62%, rgb(var(--veil-hue) / .32), transparent 80%),
-    radial-gradient(ellipse 20% 44% at 47% 45%, rgb(213 255 248 / .24), rgb(var(--veil-hue) / .11) 42%, transparent 82%),
-    radial-gradient(ellipse 58% 89% at 16% 74%, transparent 44%, rgb(var(--veil-hue) / .08) 58%, transparent 74%);
+    radial-gradient(ellipse 42% 74% at 14% 66%, transparent 35%, rgb(var(--veil-hue) / .14) 49%, rgb(205 235 245 / .14) 54%, rgb(var(--veil-hue) / .18) 59%, transparent 77%),
+    radial-gradient(ellipse 37% 83% at 89% 30%, transparent 30%, rgb(var(--veil-hue) / .18) 48%, rgb(213 255 248 / .14) 57%, transparent 77%),
+    radial-gradient(ellipse 31% 17% at 51% 49%, rgb(var(--veil-hue) / .1), transparent 80%);
   transform-origin: 47% 45%;
   will-change: transform, opacity;
 }
