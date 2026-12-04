@@ -6529,6 +6529,7 @@ function renderMusicVenueDetail(venue, requestedSlug = "") {
   if (venueDetailTitle) {
     venueDetailTitle.textContent = name;
   }
+  setDocumentTitle(hasVenue ? `Venue Dossier for ${name} - Voodoo Media` : "Venue Dossier - Voodoo Media");
   const coordinates = getMusicVenueDossierCoordinates(venue);
   renderMusicVenueDossierMetadata(venue, coordinates);
   setupVenueEventsRelationshipCard(venue);
