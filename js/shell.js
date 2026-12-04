@@ -6157,30 +6157,50 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       };
     });
     return `<div class="zhento-ethereal-veil__plane">
-      ${plane.streams.map((stream, index) => {
-        const gradient = `zhento-veil-${plane.name}-${index}`;
-        return `<span class="zhento-ethereal-veil__strand" style="left:${stream.x / 10}%;top:${stream.y / 10}%;width:${stream.width / 10}%;height:${stream.height / 10}%;transform-origin:${(470 - stream.x) / stream.width * 100}% ${(450 - stream.y) / stream.height * 100}%">
-          <svg viewBox="${stream.x} ${stream.y} ${stream.width} ${stream.height}" preserveAspectRatio="none" focusable="false" aria-hidden="true">
-            <defs><linearGradient id="${gradient}" gradientUnits="userSpaceOnUse" x1="${stream.first[0]}" y1="${stream.first[1]}" x2="${stream.last[0]}" y2="${stream.last[1]}">
-              <stop offset="0" stop-color="rgb(${profile.destination})" stop-opacity=".08"/>
-              <stop offset=".28" stop-color="rgb(${profile.destination})" stop-opacity=".65"/>
-              <stop offset=".53" stop-color="#ebf7ff" stop-opacity=".85"/>
-              <stop offset=".78" stop-color="rgb(${profile.origin})" stop-opacity=".65"/>
-              <stop offset="1" stop-color="rgb(${profile.origin})" stop-opacity=".05"/>
-            </linearGradient></defs>
-            ${stream.ribbon ? `<path class="zhento-ethereal-veil__ribbon" d="${stream.d}" stroke="url(#${gradient})" stroke-width="${stream.ribbon}"/>` : ""}
-            <path d="${stream.d}" stroke="url(#${gradient})" stroke-width="${stream.stroke}"/>
-          </svg>
-        </span>`;
+      ${plane.streams.map(stream => {
+        // Paint each existing curve once per palette. These bounded canvases are static layers,
+        // not a rendering loop; opacity crossfades need no encoding, decoding or SVG repainting.
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(1, Math.ceil(stream.width * planeWidth / 1000 * ratio));
+        const height = Math.max(1, Math.ceil(stream.height * planeHeight / 1000 * ratio));
+        const path = new Path2D(stream.d);
+        stream.inks = [profile.origin, profile.destination].map((hue, index) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.className = "zhento-ethereal-veil__ink" + (index ? " zhento-ethereal-veil__ink--arrival" : "");
+          const context = canvas.getContext("2d");
+          const sx = width / stream.width, sy = height / stream.height;
+          context.setTransform(sx, 0, 0, sy, -stream.x * sx, -stream.y * sy);
+          const gradient = context.createLinearGradient(...stream.first, ...stream.last);
+          for (const [at, alpha] of [[0, .08], [.28, .65], [.53, .85], [.78, .65], [1, .05]]) {
+            gradient.addColorStop(at, `rgb(${at === .53 ? "235 247 255" : hue} / ${alpha})`);
+          }
+          context.strokeStyle = gradient;
+          context.lineCap = "round";
+          if (stream.ribbon) {
+            context.globalAlpha = .055;
+            context.lineWidth = stream.ribbon;
+            context.stroke(path);
+          }
+          context.globalAlpha = 1;
+          context.lineWidth = stream.stroke;
+          context.stroke(path);
+          return canvas;
+        });
+        return `<span class="zhento-ethereal-veil__strand" style="left:${stream.x / 10}%;top:${stream.y / 10}%;width:${stream.width / 10}%;height:${stream.height / 10}%;transform-origin:${(470 - stream.x) / stream.width * 100}% ${(450 - stream.y) / stream.height * 100}%"></span>`;
       }).join("")}
     </div>`;
   }).join("");
 
   const crossingSpan = Math.ceil(2 * Math.hypot(window.innerWidth * .53, window.innerHeight * .55));
   layer.style.setProperty("--veil-crossing-span", `${crossingSpan}px`);
-  layer.innerHTML = '<span class="zhento-ethereal-veil__cover"><span class="zhento-ethereal-veil__curtain"></span><span class="zhento-ethereal-veil__curtain"></span></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__light"></span>'
+  layer.innerHTML = '<span class="zhento-ethereal-veil__cover"><span class="zhento-ethereal-veil__curtain"><span class="zhento-ethereal-veil__body"></span></span><span class="zhento-ethereal-veil__curtain"><span class="zhento-ethereal-veil__body"></span></span></span><span class="zhento-ethereal-veil__destination"></span><span class="zhento-ethereal-veil__light"></span>'
     + `<div class="zhento-ethereal-veil__depth">${planeMarkup}</div>`;
   const [cover, destination, light, depth] = layer.children;
+  planes.forEach((plane, index) => {
+    plane.streams.forEach((stream, order) => depth.children[index].children[order].append(...stream.inks));
+  });
   // The overlapping curved edges are rasterized once; reveal only translates their panels.
   const curtains = [...cover.children];
   entry.layer = layer;
@@ -6202,7 +6222,11 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     artwork.decode().then(() => artwork.naturalWidth > 0, () => false),
     new Promise(resolve => { releaseArtwork = resolve; }),
   ]);
-  entry.veilCleanup = () => { releaseArtwork(false); delete shell.dataset.zhentoVeil; };
+  entry.veilCleanup = () => {
+    releaseArtwork(false);
+    planes.forEach(plane => plane.streams.forEach(stream => stream.inks.forEach(ink => { ink.width = ink.height = 1; })));
+    delete shell.dataset.zhentoVeil;
+  };
   const fail = () => {
     if (!current()) return;
     try {
@@ -6226,30 +6250,42 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       return animation;
     };
     const flightDuration = ingress + timing.settlement + timing.dissipation;
+    // Shared, one-way frequency progression; phase changes and slow readiness never reset it.
+    const palette = [
+      { opacity: 0 }, { opacity: .03, offset: .14 }, { opacity: .36, offset: .42 },
+      { opacity: .78, offset: .68 }, { opacity: 1, offset: .9 }, { opacity: 1 },
+    ];
+    const bodies = curtains.map(curtain => curtain.firstElementChild);
+    for (const node of [...bodies, light, destination]) {
+      fly(node, palette, { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::after" });
+      // Transparent atmosphere crossfades; opaque bodies retain their backing.
+      if (!bodies.includes(node)) {
+        fly(node, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
+          { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::before" });
+      }
+    }
+    for (const strand of depth.querySelectorAll(".zhento-ethereal-veil__strand")) {
+      fly(strand.firstElementChild, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
+        { duration: flightDuration, easing: "ease-in-out" });
+      fly(strand.lastElementChild, palette, { duration: flightDuration, easing: "ease-in-out" });
+    }
+    for (const body of bodies) {
+      // Matched motion keeps both curtain halves one field. Overscan protects opaque coverage.
+      fly(body, [
+        { transform: "translate3d(-.8%, .7%, 0) rotate(-.65deg) scale(1.03)" },
+        { transform: "translate3d(.8%, -.6%, 0) rotate(.6deg) scale(1.05)" },
+      ], { duration: 4200, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+    }
     const strandOffsets = [...new Set([.02, .12, .86, .97,
       ...Array.from({ length: 17 }, (_, index) => index / 16)])].sort((a, b) => a - b);
     const planeAppearances = [];
     planes.forEach((plane, index) => {
       const node = depth.children[index];
-      // Preserve the three depth flights. Small cached SVGs travel inside them without repainting.
+      // Preserve the three depth flights. Cached strands travel inside them without repainting.
       fly(node, [
         { transform: plane.from },
         { transform: plane.exit },
       ], { duration: flightDuration * plane.pace, easing: "cubic-bezier(.24,.06,.62,1)" });
-      const streams = node.querySelectorAll(".zhento-ethereal-veil__strand");
-      // Expansion establishes the curve near the crossing; translation then accelerates
-      // beyond the viewport. These native keyframes never rewrite the SVG or restart at handoff.
-      plane.streams.forEach((stream, streamIndex) => fly(streams[streamIndex], strandOffsets.map(offset => {
-        const travel = offset ** 3;
-        const opacity = offset < .12 ? Math.max(0, (offset - .02) / .1)
-          : offset > .86 ? Math.max(0, (.97 - offset) / .11) : 1;
-        return { offset, opacity,
-          transform: `translate3d(${stream.endX * travel}px, ${stream.endY * travel}px, 0) scale(${.12 + 3.38 * offset})` };
-      }), {
-        duration: stream.period, delay: stream.departure, iterations: Infinity,
-        easing: "cubic-bezier(.3,.04,.6,1)",
-      }));
-
       // Linear time keeps manifestation in the same first frames as the 150ms source departure.
       planeAppearances.push(fly(node, [
         { opacity: .025 },
@@ -6258,6 +6294,23 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         { opacity: plane.opacity, offset: .68 },
         { opacity: plane.opacity },
       ], { duration: flightDuration, easing: "linear" }));
+    });
+    planes.forEach((plane, index) => {
+      const streams = depth.children[index].querySelectorAll(".zhento-ethereal-veil__strand");
+      // Expand near the crossing, then accelerate beyond the viewport with hidden resets.
+      plane.streams.forEach((stream, streamIndex) => {
+        const flight = fly(streams[streamIndex], strandOffsets.map(offset => {
+          const travel = offset ** 3;
+          const opacity = offset < .12 ? Math.max(0, (offset - .02) / .1)
+            : offset > .86 ? Math.max(0, (.97 - offset) / .11) : 1;
+          return { offset, opacity,
+            transform: `translate3d(${stream.endX * travel}px, ${stream.endY * travel}px, 0) scale(${.12 + 3.38 * offset})` };
+        }), {
+          duration: stream.period, delay: stream.departure, iterations: Infinity,
+          easing: "cubic-bezier(.3,.04,.6,1)",
+        });
+        flight.startTime = epoch;
+      });
     });
     // The luminous point grows past the viewport, using the Home entry's expanding-light language.
     const illumination = fly(light, [
