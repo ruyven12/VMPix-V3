@@ -9425,10 +9425,15 @@ function cancelPortfolioEngineReadyGate() {
 function clearPortfolioBranding({ reset = false } = {}) {
   portfolioBrandingGeneration += 1;
   if (!portfolioBranding) return;
+  // Already-inactive Portfolio decoration has no tracks to retire during the covered Veil handoff.
+  // getAnimations() would otherwise flush the partially mounted Harmony layout on every cleanup.
+  const idleVeilHandoff = shell?.dataset.zhentoVeil === "true" && zhentoRhythmEntry?.promoting
+    && portfolioBranding.hidden && !portfolioBranding.classList.contains("is-revealing")
+    && !portfolioBranding.classList.contains("is-concealed");
   portfolioBranding.hidden = true;
   portfolioBranding.setAttribute("aria-hidden", "true");
   portfolioBranding.classList.remove("is-revealing", "is-concealed");
-  portfolioBranding.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+  if (!idleVeilHandoff) portfolioBranding.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
   if (reset) delete portfolioBranding.dataset.established;
 }
 
@@ -9503,10 +9508,14 @@ function syncPortfolioBrandingMotion() {
 function clearPortfolioDestinationIntro() {
   portfolioDestinationIntroGeneration += 1;
   if (!portfolioDestinationIntro) return;
+  // Match branding: keep active cleanup, but avoid forcing layout for an idle, hidden prompt.
+  const idleVeilHandoff = shell?.dataset.zhentoVeil === "true" && zhentoRhythmEntry?.promoting
+    && portfolioDestinationIntro.hidden && !portfolioDestinationIntro.classList.contains("is-playing")
+    && !portfolioDestinationIntro.classList.contains("is-cancelling");
   portfolioDestinationIntro.hidden = true;
   portfolioDestinationIntro.setAttribute("aria-hidden", "true");
   portfolioDestinationIntro.classList.remove("is-playing", "is-cancelling");
-  portfolioDestinationIntro.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+  if (!idleVeilHandoff) portfolioDestinationIntro.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
 }
 
 function cancelPortfolioDestinationIntro({ immediate = false } = {}) {
