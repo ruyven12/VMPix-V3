@@ -4831,6 +4831,7 @@ function updateShellRouteContext(route = getRouteFromUrl(), targetName = "") {
   if (route.name === "music" || route.name === "music-bands" || route.name === "band-detail") {
     setPortfolioEngineHudCurrentView(route.name === "band-detail" ? getBandDetailEngineTitle(route.bandId) : route.name === "music-bands" ? "Pillar of Rhythm" : "Outskirts of Zhento");
   }
+  if (route.name === "wrestling-venues") setPortfolioEngineHudCurrentView("Fields of Conflict");
   if (route.name === "music-shows") setPortfolioEngineHudCurrentView("Pillar of Synchronicity");
   if (route.name === "music-venues" && zhentoRhythmEntry?.routeName === "music-venues") setPortfolioEngineHudCurrentView(HARMONY_ENGINE_TITLES[0]);
   syncHarmonyEngineTitle(route.name === "music-venues" && zhentoRhythmEntry?.routeName !== "music-venues");

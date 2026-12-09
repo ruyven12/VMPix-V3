@@ -16101,12 +16101,12 @@ function setWrestlingVenuesPrototypeActive(isActive) {
         engineCurrentLabel.textContent = "Current View:";
       }
       engineCurrent.classList.remove("fields-of-conflict-lock-readout");
-      engineCurrent.textContent = "Daïion — Fields of Conflict";
+      engineCurrent.textContent = getRouteFromUrl().name === "wrestling-venues" ? "Fields of Conflict" : "Daïion — Fields of Conflict";
     } else {
       if (engineCurrentLabel?.textContent?.trim() !== "Current View:") {
         engineCurrentLabel.textContent = "Current View:";
       }
-      if (engineCurrent.classList.contains("fields-of-conflict-lock-readout") || engineCurrent.textContent?.trim() === "Daïion — Fields of Conflict") {
+      if (engineCurrent.classList.contains("fields-of-conflict-lock-readout") || ["Daïion — Fields of Conflict", "Fields of Conflict"].includes(engineCurrent.textContent?.trim())) {
         engineCurrent.classList.remove("fields-of-conflict-lock-readout");
         engineCurrent.textContent = "Interactive Portfolio";
       }
