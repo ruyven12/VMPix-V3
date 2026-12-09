@@ -35996,7 +35996,8 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
 }
 
 /* The canonical route uses the same selected Synchronicity panel and scroller. */
-.synchronicity-viewport[data-canonical-show] { overflow-y: auto; }
+/* The Shell parent already reserves the Engine gap; fit its remaining content area. */
+.synchronicity-viewport[data-canonical-show] { height: 100%; overflow-y: auto; }
 .synchronicity-viewport[data-canonical-show] > :not([data-show-detail]) { display: none; }
 .synchronicity-viewport > .show-detail-screen {
   display: block; width: 100%; max-width: none; height: auto; min-height: 0;
@@ -36005,5 +36006,9 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
 .synchronicity-show-stats { display: flex; justify-content: center; gap: 2rem; margin: 14px auto; }
 .synchronicity-show-stats .show-detail-stat { border: 0; background: none; padding: 0; }
 .synchronicity-viewport .show-detail-state { border: 0; background: none; }
-.site-shell[data-shell-route="show-detail"] .public-home { overflow: hidden; }
+.site-shell[data-shell-route="show-detail"] .public-home {
+  /* Match Band Dossier's 4.7rem detail reserve, including safe-area clearance. */
+  padding-block-end: calc(4.7rem + var(--portfolio-engine-bottom-offset, .58rem) + 1rem);
+  overflow: hidden;
+}
 .site-shell[data-shell-route="show-detail"] .home-frame { display: none; }
