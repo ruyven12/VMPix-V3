@@ -4793,7 +4793,9 @@ function updateShellRouteContext(route = getRouteFromUrl(), targetName = "") {
     return;
   }
 
-  if (daiionPortalEntry && route.canonicalUrl !== daiionPortalEntry.route && route.name !== "wrestling") {
+  const portalRoute = daiionPortalEntry?.crossHall && !daiionPortalEntry.mounted && !daiionPortalEntry.promoting
+    ? daiionPortalEntry.sourceUrl : daiionPortalEntry?.route;
+  if (daiionPortalEntry && route.canonicalUrl !== portalRoute && route.name !== "wrestling") {
     resetDaiionCrusadesConvergencePrototype();
   }
   const activeMusicTransport = route.name === "music" && daiionGatewayTransition?.worldName === "soundtrack"
@@ -6102,6 +6104,92 @@ const ZHENTO_PILLAR_ROUTES = Object.freeze({
   "music-shows": ["shows", "[data-synchronicity-viewport]", ".synchronicity-memories, .synchronicity-drawer-dock"],
   "show-detail": ["shows", "[data-show-detail]"],
 });
+
+// Route ownership includes dossiers; photo/local archive navigation keeps its own lifecycle.
+const DAIION_HALL_ROUTES = Object.freeze({
+  "wrestling-shows": ["campaigns", "[data-wrestling-shows-shell]"],
+  "wrestling-show-detail": ["campaigns", "[data-wrestling-show-detail-shell]", ".wrestling-show-prototype-surface"],
+  "wrestling-match-detail": ["campaigns", "[data-wrestling-match-detail-prototype-shell]"],
+  "wrestling-people-prototype": ["combatants", "[data-wrestling-people-prototype-shell]"],
+  "wrestling-person-detail": ["combatants", "[data-wrestling-person-dossier-prototype-shell]", ".wrestling-person-dossier-prototype-framework"],
+  "wrestling-venues": ["arenas", "[data-wrestling-venues-prototype-shell]"],
+  "wrestling-venue-detail": ["arenas", "[data-wrestling-venues-prototype-shell]", "[data-fields-of-conflict-dossier]"],
+});
+function startDaiionHallTraversal(url, options = {}) {
+  if (daiionPortalEntry?.promoting || reducedMotion.matches || options.navigationDirection === "back"
+      || options.navigationCause === "back-forward" || options.replaceHistory) return false;
+  const source = getRouteFromUrl(), target = getRouteFromUrlWithPrototypePrecedence(url);
+  const from = DAIION_HALL_ROUTES[source.name], to = DAIION_HALL_ROUTES[target.name];
+  if (!from || !to || from[0] === to[0] || target.isUnknown) return false;
+  if (daiionPortalEntry?.crossHall && daiionPortalEntry.route === target.canonicalUrl) return true;
+  if (daiionPortalEntry?.crossHall) resetDaiionCrusadesConvergencePrototype();
+  if (daiionCrusadesConvergenceInProgress || shellBackSweep || shell.inert || isWorldLandingInteractionBlocked("daiion")) return false;
+  void startDaiionCrusadesConvergencePrototype(to[0], { source, target, from, to, options });
+  return Boolean(daiionPortalEntry?.crossHall);
+}
+function isDaiionHallContentReady(entry) {
+  const surface = entry.surface;
+  if (!surface || surface.hidden || surface.getAttribute("aria-hidden") === "true") return false;
+  switch (entry.routeName) {
+    case "wrestling-shows": return !["idle", "loading"].includes(wrestlingShowsDataState);
+    case "wrestling-show-detail":
+      return !["idle", "loading"].includes(wrestlingShowsDataState)
+        && Boolean(surface.querySelector('.wrestling-show-prototype-surface, [data-wrestling-shows-state="empty"], [data-wrestling-shows-state="error"]'));
+    case "wrestling-match-detail": return !["idle", "loading"].includes(wrestlingShowsDataState)
+      && (Boolean(surface.querySelector('[data-record-info-state="visible"]')) || wrestlingShowsDataState === "error");
+    case "wrestling-people-prototype": return !["idle", "loading"].includes(hallOfChampionsPeopleArchiveState);
+    case "wrestling-person-detail":
+      return ["loaded", "empty", "error"].includes(surface.querySelector('[data-wrestling-person-dossier-prototype-workspace]')?.dataset.wrestlingPersonDossierPrototypeState)
+        && ["loaded", "empty", "error"].includes(surface.querySelector('[data-wrestling-person-dossier-prototype-portrait]')?.dataset.portraitState);
+    case "wrestling-venue-detail": return fieldsOfConflictDetailHydratedRouteKeys.has(getFieldsOfConflictDetailHydrationRouteKey(getRouteFromUrl()));
+    case "wrestling-venues": return surface.dataset.fieldsOfConflictActive === "true";
+    default: return false;
+  }
+}
+function waitDaiionHallDestination(entry) {
+  const decoded = new Map();
+  return new Promise(resolve => {
+    let finished = false;
+    const finish = ready => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(entry.readyTimer);
+      entry.cancelReady = null;
+      resolve(ready);
+    };
+    entry.cancelReady = () => finish(false);
+    const check = () => {
+      if (daiionPortalEntry !== entry || getRouteFromUrl().canonicalUrl !== entry.route) { finish(false); return; }
+      if (isDaiionHallContentReady(entry)) {
+        const images = [...entry.surface.querySelectorAll('img')].filter(image => !image.hidden
+          && image.getAttribute('src') && image.getClientRects().length && image.loading !== 'lazy');
+        const ready = images.every(image => {
+          const src = image.currentSrc || image.src;
+          if (!decoded.has(src)) {
+            decoded.set(src, false);
+            Promise.resolve().then(() => image.decode()).then(() => decoded.set(src, true), () => {
+              // Existing destination renderers own missing-artwork fallback presentation.
+              decoded.set(src, image.complete);
+            });
+          }
+          return decoded.get(src);
+        });
+        const rect = ready && entry.surface.getBoundingClientRect();
+        if (rect?.width > 0 && rect.height > 0) { finish(true); return; }
+      }
+      entry.readyTimer = setTimeout(check, 80);
+    };
+    // Let the mount and its scheduled identity/layout writes settle before examining it.
+    entry.readyTimer = setTimeout(check, 32);
+  });
+}
+function failDaiionHallTraversal(entry) {
+  if (daiionPortalEntry !== entry || entry.rollingBack) return;
+  if (getRouteFromUrl().canonicalUrl === entry.route) {
+    entry.rollingBack = true;
+    window.history.back(); // Return to the existing source entry under coverage.
+  } else resetDaiionCrusadesConvergencePrototype();
+}
 
 function startZhentoPillarTraversal(url, options = {}) {
   if (zhentoRhythmEntry?.promoting || reducedMotion.matches || options.navigationDirection === "back"
@@ -10315,6 +10403,8 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
   }, { capture: true });
   window.addEventListener("popstate", (event) => {
     const failedVeil = Boolean(zhentoRhythmEntry?.rollingBack);
+    const failedHall = Boolean(daiionPortalEntry?.crossHall && daiionPortalEntry.rollingBack);
+    if (daiionPortalEntry?.crossHall) resetDaiionCrusadesConvergencePrototype();
     const interruptedHarmony = interruptedHarmonyEntry === v3RouteContext.entry;
     interruptedHarmonyEntry = null;
     resetShellMenu(); // Also clear before same-route local-history handlers return.
@@ -10341,7 +10431,7 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
       if (typeof stabilizeShellViewport === "function") stabilizeShellViewport(targetRoute, { historyState });
       try { window.__v3AnalyticsBoot?.commit(targetRoute); } catch { /* Analytics is optional. */ }
     };
-    if (failedVeil) { cancelShellBackSweep(); restore(); return; }
+    if (failedVeil || failedHall) { cancelShellBackSweep(); restore(); return; }
     if (isAdjacentBack && interruptedHarmony && shellRenderedRoute?.name === "music-venue-detail" && targetRoute.name === "music-venues") {
       cancelShellBackSweep();
       restore();
@@ -10379,6 +10469,7 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
   }
   window.addEventListener("resize", () => { cancelZhentoRhythmEntry(); updateViewportMetrics(); fitZhentoLowerThirdBody(); });
   window.addEventListener("pagehide", cancelZhentoRhythmEntry);
+  window.addEventListener("pagehide", () => { if (daiionPortalEntry?.crossHall) resetDaiionCrusadesConvergencePrototype(); });
   window.addEventListener("pagehide", () => { cancelDaiionSelectorMorph(); setDaiionInformationContext(); });
   reducedMotion.addEventListener("change", () => {
     if (reducedMotion.matches) { cancelDaiionSelectorMorph(); cancelDaiionLoreContext(false); }

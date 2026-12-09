@@ -1084,6 +1084,8 @@ function navigateToRoute(url, options = {}) {
   options = routeOptions;
   // Explicit forward cross-Pillar navigation only; browser history never enters this hook.
   if (typeof startZhentoPillarTraversal === "function" && startZhentoPillarTraversal(url, options)) return;
+  if (typeof startDaiionHallTraversal === "function" && startDaiionHallTraversal(url, options)) return;
+  if (daiionPortalEntry?.crossHall && !daiionPortalEntry.promoting) resetDaiionCrusadesConvergencePrototype();
   if (typeof isRepeatedShellDataConduitIntent === "function" && isRepeatedShellDataConduitIntent(dataConduitIntent)) return;
   if (typeof cancelShellDataConduit === "function") cancelShellDataConduit("navigation");
   if (typeof navigateIncidentRoute === "function" && navigateIncidentRoute(getRouteFromUrlWithPrototypePrecedence(url), options)) return;

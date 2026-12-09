@@ -2500,6 +2500,13 @@ function clearDaiionPortalEntry() {
   document.querySelector(".site-shell")?.style.removeProperty("--daiion-portal-artwork");
   if (!entry) return;
   daiionPortalEntry = null;
+  clearTimeout(entry.deadline);
+  entry.cancelReady?.();
+  entry.departures?.forEach(animation => animation.cancel());
+  if (entry.crossHall) {
+    document.querySelector(".site-shell").inert = entry.shellWasInert;
+    updatePrototypeEngineReturnEmitter(getRouteFromUrl());
+  }
   entry.reveal?.cancel();
   if (entry.surface) entry.surface.inert = entry.wasInert;
   document.querySelector(".site-shell")?.removeAttribute("data-daiion-portal-target");
@@ -2510,7 +2517,7 @@ function mountDaiionPortalDestination() {
   if (!entry || entry.mounted) return;
   entry.promoting = true;
   try {
-    navigateToRoute(entry.route);
+    navigateToRoute(entry.route, entry.options || {});
     if (daiionPortalEntry !== entry) return;
     entry.mounted = true;
     entry.surface = document.querySelector(entry.selector);
@@ -2520,10 +2527,20 @@ function mountDaiionPortalDestination() {
     // The decoded aperture artwork stays opaque through mounting, then reveals
     // the native destination during the existing interface initialization window.
     const layer = document.querySelector(".daiion-crusades-warp-layer");
-    entry.reveal = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: reducedMotion.matches ? 360 : 1640, easing: "ease-out", fill: "forwards",
-    });
+    const reveal = () => {
+      entry.reveal = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: reducedMotion.matches ? 360 : 1640, easing: "ease-out", fill: "forwards",
+      });
+    };
+    if (entry.crossHall) {
+      entry.ready = waitDaiionHallDestination(entry).then(ready => {
+        if (!ready || daiionPortalEntry !== entry) return false;
+        reveal();
+        return true;
+      });
+    } else reveal();
   } catch (error) {
+    if (entry.crossHall) { failDaiionHallTraversal(entry); return; }
     resetDaiionCrusadesConvergencePrototype();
     throw error;
   } finally { entry.promoting = false; }
@@ -2721,9 +2738,9 @@ function resetDaiionCrusadesConvergencePrototype() {
   clearDaiionPortalEntry();
 }
 
-async function startDaiionCrusadesConvergencePrototype(target = daiionDestinationSelectedTarget) {
+async function startDaiionCrusadesConvergencePrototype(target = daiionDestinationSelectedTarget, traversal = null) {
   if (typeof isWorldLandingInteractionBlocked === "function" && isWorldLandingInteractionBlocked("daiion")) return;
-  if (daiionCrusadesConvergenceInProgress || !isDaiionArchiveLandingPath() || (target !== "campaigns" && !daiionPortalDestinations[target])) {
+  if (daiionCrusadesConvergenceInProgress || (!traversal && !isDaiionArchiveLandingPath()) || (target !== "campaigns" && !daiionPortalDestinations[target])) {
     return;
   }
 
@@ -2739,24 +2756,40 @@ async function startDaiionCrusadesConvergencePrototype(target = daiionDestinatio
     route: routePaths.wrestlingShows, artwork: DAIION_CRUSADES_PORTAL_ARTWORK,
   };
   const preparation = ++daiionPortalPreparation;
-  if (target !== "campaigns") {
+  if (target !== "campaigns" || traversal) {
     daiionPortalEntry = { ...destination, selector: destination.surface, surface: null, mounted: false, promoting: false };
+  }
+  if (traversal) {
+    Object.assign(daiionPortalEntry, { crossHall: true, sourceUrl: traversal.source.canonicalUrl,
+      route: traversal.target.canonicalUrl, routeName: traversal.target.name, selector: traversal.to[1],
+      options: traversal.options, shellWasInert: shell.inert, departures: [] });
+    shell.inert = true;
+    updatePrototypeEngineReturnEmitter(traversal.source);
+    if (target === "campaigns") preloadDaiionCrusadesInterfaceData();
   }
   daiionCrusadesConvergenceInProgress = true;
   // Every aperture uses a decoded, selected background before its clock starts.
   // Shows retains its original preview/mount lifecycle and all phase timings.
   const decoded = await prepareDaiionPortalArtwork(target);
   if (preparation !== daiionPortalPreparation) return;
-  if (!isDaiionArchiveLandingPath()) {
+  if (traversal ? getRouteFromUrl().canonicalUrl !== traversal.source.canonicalUrl : !isDaiionArchiveLandingPath()) {
     resetDaiionCrusadesConvergencePrototype();
     return;
   }
   if (!decoded) {
     resetDaiionCrusadesConvergencePrototype();
-    navigateToRoute(destination.route);
+    if (!traversal) navigateToRoute(destination.route);
     return;
   }
-  if (target !== "campaigns") shell.dataset.daiionPortalTarget = target;
+  if (traversal) {
+    const entry = daiionPortalEntry;
+    entry.deadline = setTimeout(() => failDaiionHallTraversal(entry), 12000);
+    for (const node of document.querySelectorAll(traversal.from[2] || traversal.from[1])) {
+      if (!node.hidden) entry.departures.push(node.animate([{ opacity: getComputedStyle(node).opacity }, { opacity: 0 }],
+        { duration: 180, easing: "ease-out", fill: "forwards" }));
+    }
+  }
+  if (target !== "campaigns" || traversal) shell.dataset.daiionPortalTarget = target;
   shell.style.setProperty("--daiion-portal-artwork", `url("${destination.artwork}")`);
   const engineRect = engine.getBoundingClientRect();
   const leftRect = leftEmitter.getBoundingClientRect();
@@ -2840,16 +2873,28 @@ async function startDaiionCrusadesConvergencePrototype(target = daiionDestinatio
     daiionCrusadesReconstructionTimer = 0;
   }, shouldReduceMotion ? 520 : 3060);
 
-  daiionCrusadesRestoredTimer = window.setTimeout(() => {
+  daiionCrusadesRestoredTimer = window.setTimeout(async () => {
     if (!daiionCrusadesConvergenceInProgress) {
       daiionCrusadesRestoredTimer = 0;
       return;
     }
 
     setDaiionCrusadesEngineBarDestinationTitle();
+    const entry = daiionPortalEntry;
+    if (entry?.crossHall) {
+      // Timers can bunch after a busy frame. Wait for the existing aperture's
+      // actual coverage, then paint it before committing the destination route.
+      const aperture = document.querySelector(".daiion-crusades-warp-layer").getAnimations({ subtree: true })
+        .filter(animation => animation.animationName === "daiionCrusadesPortalReveal");
+      await Promise.all(aperture.map(animation => animation.finished.catch(() => {})));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (daiionPortalEntry !== entry) return;
+    }
     setDaiionCrusadesInterfacePreview(true);
+    if (entry?.crossHall && daiionPortalEntry !== entry) return;
     shell.classList.remove("is-daiion-crusades-engine-reconstructing");
     shell.classList.add("is-daiion-crusades-engine-restored", "is-daiion-crusades-interface-initializing");
+    if (entry?.crossHall && (!await entry.ready || daiionPortalEntry !== entry)) return;
     window.clearTimeout(daiionCrusadesInterfaceReadyTimer);
     daiionCrusadesInterfaceReadyTimer = window.setTimeout(() => {
       if (!daiionCrusadesConvergenceInProgress) {
