@@ -4235,6 +4235,16 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   transition: none;
 }
 
+/* Apply the same inactive-stage savings to the other three Pillar entry routes. */
+.site-shell:is([data-shell-route="music-bands"], [data-shell-route="music-people"], [data-shell-route="music-shows"]) > .ambient-system,
+.site-shell:is([data-shell-route="music-bands"], [data-shell-route="music-people"], [data-shell-route="music-shows"]) .public-home > [aria-hidden="true"][inert],
+.site-shell:is([data-shell-route="music-bands"], [data-shell-route="music-people"], [data-shell-route="music-shows"]) .portfolio-hub > [aria-hidden="true"][inert] {
+  display: none;
+}
+.site-shell:is([data-shell-route="music-bands"], [data-shell-route="music-people"], [data-shell-route="music-shows"]) .portfolio-hub {
+  transition: none;
+}
+
 /* Harmony fills the available stage above the Shell's Engine reserve. */
 .site-shell[data-shell-route="music-venues"] .portfolio-hub:has(> .music-nexus-shell:is(.is-harmony-arrival, .is-venues-index)) {
   align-self: start;

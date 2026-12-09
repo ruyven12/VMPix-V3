@@ -6063,12 +6063,18 @@ function syncZhentoPillarStat() {
   if (stat.textContent !== text) stat.textContent = text;
 }
 
-// Harmony opts into the Veil; other Pillars retain their approved entry.
+// One Shell-owned Veil from Zhento; destination modules retain their arrival identity.
 const ZHENTO_VEIL_TIMING = Object.freeze({
   recognition: 120, manifestation: 580, illumination: 1100, settlement: 200, dissipation: 1000,
   deadline: 8000, layoutDeadline: 1200,
 });
 const ZHENTO_VEIL_PROFILES = Object.freeze({
+  bands: Object.freeze({ origin: "142 108 255", destination: "137 167 255",
+    artwork: "/assets/media/background/zhento-rhythm.png", surface: "[data-rhythm-viewport]" }),
+  people: Object.freeze({ origin: "142 108 255", destination: "216 109 202", arrival: "145 112 235",
+    artwork: "/assets/media/background/zhento-melody.png", surface: "[data-music-people-index]" }),
+  shows: Object.freeze({ origin: "142 108 255", destination: "241 184 100",
+    artwork: "/assets/media/background/zhento-syncronity.png", surface: "[data-synchronicity-viewport]" }),
   venues: Object.freeze({ origin: "142 108 255", destination: "91 216 204",
     artwork: "/assets/media/background/zhento-harmony.png", surface: "[data-harmony-arrival]" }),
 });
@@ -6211,7 +6217,9 @@ function startZhentoEtherealVeil(entry, profile, promote) {
         const width = Math.max(1, Math.ceil(stream.width * planeWidth / 1000 * ratio));
         const height = Math.max(1, Math.ceil(stream.height * planeHeight / 1000 * ratio));
         const path = new Path2D(stream.d), core = new Path2D(stream.core);
-        stream.inks = [profile.origin, profile.destination].map((hue, index) => {
+        // Melody alone caches a third palette off-DOM, then reuses the invisible origin slot.
+        // There are still only two composited inks per strand and no per-frame painting.
+        stream.inks = [profile.origin, profile.destination, ...(profile.arrival ? [profile.arrival] : [])].map((hue, index) => {
           const canvas = document.createElement("canvas");
           canvas.width = width;
           canvas.height = height;
@@ -6246,7 +6254,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     + `<div class="zhento-ethereal-veil__depth">${planeMarkup}</div>`;
   const [cover, destination, light, depth] = layer.children;
   planes.forEach((plane, index) => {
-    plane.streams.forEach((stream, order) => depth.children[index].children[order].append(...stream.inks));
+    plane.streams.forEach((stream, order) => depth.children[index].children[order].append(...stream.inks.slice(0, 2)));
   });
   // The overlapping curved edges are rasterized once; reveal only translates their panels.
   const curtains = [...cover.children];
@@ -6297,6 +6305,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       return animation;
     };
     const flightDuration = ingress + timing.settlement + timing.dissipation;
+    const paletteDuration = profile.arrival ? ingress : flightDuration;
     // Shared, one-way frequency progression; phase changes and slow readiness never reset it.
     const palette = [
       { opacity: 0 }, { opacity: .03, offset: .14 }, { opacity: .36, offset: .42 },
@@ -6304,15 +6313,15 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     ];
     const bodies = curtains.map(curtain => curtain.firstElementChild);
     for (const node of [...bodies, light, destination]) {
-      fly(node, palette, { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::after" });
+      fly(node, palette, { duration: paletteDuration, easing: "ease-in-out", pseudoElement: "::after" });
       // Every colored layer is translucent; the existing curtains own opaque concealment.
       fly(node, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
-        { duration: flightDuration, easing: "ease-in-out", pseudoElement: "::before" });
+        { duration: paletteDuration, easing: "ease-in-out", pseudoElement: "::before" });
     }
     for (const strand of depth.querySelectorAll(".zhento-ethereal-veil__strand")) {
       fly(strand.firstElementChild, palette.map(key => ({ ...key, opacity: 1 - key.opacity })),
-        { duration: flightDuration, easing: "ease-in-out" });
-      fly(strand.lastElementChild, palette, { duration: flightDuration, easing: "ease-in-out" });
+        { duration: paletteDuration, easing: "ease-in-out" });
+      fly(strand.lastElementChild, palette, { duration: paletteDuration, easing: "ease-in-out" });
     }
     // Precompute a closed drift: no per-frame geometry or pause at alternating endpoints.
     // Independent depths orbit the same crossing without moving the opaque reveal panels.
@@ -6403,6 +6412,15 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     stage("covered");
     cover.style.opacity = "1";
     coverage.cancel();
+    if (profile.arrival) {
+      // Origin partners are now fully transparent. Swap only those cached inks, beneath coverage.
+      // The visible traversal palette and every strand's motion remain uninterrupted.
+      layer.style.setProperty("--veil-origin", profile.arrival);
+      planes.forEach(plane => plane.streams.forEach(stream => {
+        stream.inks[0].replaceWith(stream.inks[2]);
+        stream.inks[0].width = stream.inks[0].height = 1;
+      }));
+    }
     const ready = await artworkReady;
     if (!current()) return;
     if (!ready) { fail(); return; }
@@ -6418,8 +6436,9 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       if (!current()) return;
       const surface = document.querySelector(profile.surface);
       const rect = surface?.getBoundingClientRect();
+      const host = surface?.closest(".music-nexus-shell") || surface;
       settled = Boolean(surface && !surface.hidden && rect?.width > 0 && rect.height > 0
-        && musicNexusShell.getAttribute("aria-hidden") !== "true");
+        && surface.getAttribute("aria-hidden") !== "true" && host.getAttribute("aria-hidden") !== "true");
     } while (!settled && performance.now() < layoutDeadline);
     if (!settled) { fail(); return; }
     // Keep the existing covered settlement without another opacity effect on the backing.
@@ -6459,6 +6478,17 @@ function startZhentoEtherealVeil(entry, profile, promote) {
       releases.push(animation);
       return animation;
     };
+    if (profile.arrival) {
+      // Reuse the same two palette partners for Melody's rose-to-purple emergence.
+      for (const node of [...bodies, light, destination]) {
+        release(node, [{ opacity: 0 }, { opacity: 1 }], { easing: "ease-in-out", pseudoElement: "::before" });
+        release(node, [{ opacity: 1 }, { opacity: 0 }], { easing: "ease-in-out", pseudoElement: "::after" });
+      }
+      for (const strand of depth.querySelectorAll(".zhento-ethereal-veil__strand")) {
+        release(strand.firstElementChild, [{ opacity: 0 }, { opacity: 1 }], { easing: "ease-in-out" });
+        release(strand.lastElementChild, [{ opacity: 1 }, { opacity: 0 }], { easing: "ease-in-out" });
+      }
+    }
     planes.forEach((plane, index) => release(depth.children[index], [
       { opacity: planeOpacities[index] },
       { opacity: Number(planeOpacities[index]) * .7, offset: .35 },
@@ -6498,7 +6528,7 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   void run().catch(() => { if (current()) fail(); });
 }
 
-// Both Music pillars share the approved Rhythm entry; the route owns the destination DOM.
+// Music Pillars share one entry lifecycle; each route owns its destination DOM.
 let zhentoRhythmEntry = null;
 function cancelZhentoRhythmEntry() {
   const entry = zhentoRhythmEntry;

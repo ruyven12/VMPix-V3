@@ -13738,8 +13738,8 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   transform: none !important;
 }
 .site-shell[data-zhento-veil][data-zhento-rhythm-entry="veil-revealing"] :is(.portfolio-engine-panel, .engine-lightning-overlay) { opacity: 1 !important; }
-/* Only release the already-mounted Harmony interface underneath dissipation. */
-.site-shell[data-zhento-veil][data-zhento-rhythm-entry="veil-revealing"] :is([data-harmony-arrival], [data-harmony-sigil], [data-music-venues-index]) { opacity: 1 !important; }
+/* Release mounted interfaces through the opening; Rhythm keeps its staged arrival at cleanup. */
+.site-shell[data-zhento-veil][data-zhento-rhythm-entry="veil-revealing"] :is([data-harmony-arrival], [data-harmony-sigil], [data-music-venues-index], [data-music-people-index], .synchronicity-viewport > .synchronicity-memories, .synchronicity-viewport > .synchronicity-drawer-dock) { opacity: 1 !important; }
 @media (prefers-reduced-motion: reduce) {
   .zhento-ethereal-veil { display: none; }
 }
