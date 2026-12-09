@@ -17256,6 +17256,46 @@ button.wrestling-event-history-tagged-thumb {
     margin-block-start: 0.14rem;
   }
 }
+/* Routed Show Detail: size encounter rows from their contents, not the viewport.
+   Keep the existing encounter-list scroller and protected campaign-entry frame. */
+.site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-list {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-card {
+  block-size: auto;
+  max-block-size: none;
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] :is(.wrestling-show-prototype-encounter-side-value, .wrestling-show-prototype-encounter-side-name, .wrestling-show-prototype-encounter-type, .wrestling-show-prototype-encounter-classification, .wrestling-show-prototype-encounter-official, .wrestling-show-prototype-encounter-note) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-side-value {
+  max-inline-size: 100%;
+}
+
+.site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-side-name--numbered {
+  display: grid;
+}
+
+@media (max-width: 640px) {
+  .site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-side-name--winner {
+    margin-block-start: 0.66rem;
+  }
+
+  .site-shell[data-shell-route="wrestling-show-detail"] .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"] .wrestling-show-prototype-encounter-side-name--winner::before {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 0.06rem);
+    transform: none;
+  }
+}
+
 .wrestling-show-detail-shell[data-wrestling-show-detail-presentation="hall"]::-webkit-scrollbar {
   width: 0;
   height: 0;
