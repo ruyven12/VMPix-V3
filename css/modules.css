@@ -4222,6 +4222,19 @@ html[data-v3-booting][data-v3-harmony-boot] .site-shell > .harmony-environment,
   content: "";
 }
 
+/* Keep the inactive stage out of Harmony layout when the Zhento route rules release it.
+   These surfaces are already concealed; visibility alone still lays out their descendants. */
+.site-shell[data-shell-route="music-venues"] > .ambient-system,
+.site-shell[data-shell-route="music-venues"] .public-home > [aria-hidden="true"][inert],
+.site-shell[data-shell-route="music-venues"] .portfolio-hub > [aria-hidden="true"][inert] {
+  display: none;
+}
+
+/* The Veil owns this crossing. Settle the covered stage without a second layout tween. */
+.site-shell[data-shell-route="music-venues"] .portfolio-hub {
+  transition: none;
+}
+
 /* Harmony fills the available stage above the Shell's Engine reserve. */
 .site-shell[data-shell-route="music-venues"] .portfolio-hub:has(> .music-nexus-shell:is(.is-harmony-arrival, .is-venues-index)) {
   align-self: start;
