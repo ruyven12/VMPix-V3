@@ -25516,7 +25516,7 @@ button.hall-crusades-archive-crystal:focus-visible {
 .site-shell[data-shell-route="portfolio"][data-portfolio-gateway-world="battleground"].has-entered-hub.is-daiion-crusades-engine-restored:is(.is-daiion-crusades-interface-initializing, .is-daiion-crusades-interface-ready) {
   background:
     linear-gradient(180deg, rgba(3, 3, 6, 0.08), rgba(3, 3, 6, 0.18)),
-    url("../assets/media/background/hall-of-crusades-main.png") center center / cover no-repeat,
+    var(--daiion-portal-artwork, url("../assets/media/background/hall-of-crusades-main.png")) center center / cover no-repeat,
     #030306;
 }
 
@@ -25527,7 +25527,7 @@ button.hall-crusades-archive-crystal:focus-visible {
   block-size: 100vh;
   background:
     linear-gradient(180deg, rgba(3, 3, 6, 0.08), rgba(3, 3, 6, 0.18)),
-    url("../assets/media/background/hall-of-crusades-main.png") center center / cover no-repeat,
+    var(--daiion-portal-artwork, url("../assets/media/background/hall-of-crusades-main.png")) center center / cover no-repeat,
     #030306;
   visibility: visible;
   opacity: 1;
