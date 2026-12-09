@@ -18194,7 +18194,7 @@ function createMusicShowsStateTemplates() {
 }
 
 // One local image handoff; Shell still owns the route, history and Back.
-const MUSIC_SHOW_MEMORY_TIMING = Object.freeze({ departure: 320, arrival: 500, artwork: 300 });
+const MUSIC_SHOW_MEMORY_TIMING = Object.freeze({ departure: 320, arrival: 500, artwork: 450 });
 let musicShowMemoryEntry = null;
 
 function getMusicShowArtworkUrl(image) {
