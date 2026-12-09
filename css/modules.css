@@ -28125,8 +28125,8 @@ button.hall-crusades-archive-crystal:focus-visible {
 .site-shell[data-wrestling-venues-prototype="fields-of-conflict"] .portfolio-engine-scan-line,
 .site-shell[data-wrestling-venues-prototype="fields-of-conflict"] .home-archive-communication,
 .site-shell[data-wrestling-venues-prototype="fields-of-conflict"] .ambient-layer,
-.site-shell[data-wrestling-venues-prototype="fields-of-conflict"] [class^="daiion-"],
-.site-shell[data-wrestling-venues-prototype="fields-of-conflict"] [class*=" daiion-"] {
+.site-shell[data-wrestling-venues-prototype="fields-of-conflict"] [class^="daiion-"]:not(.site-shell[data-daiion-portal-target] .daiion-crusades-warp-layer):not(.site-shell[data-daiion-portal-target] .daiion-crusades-warp-layer *),
+.site-shell[data-wrestling-venues-prototype="fields-of-conflict"] [class*=" daiion-"]:not(.site-shell[data-daiion-portal-target] .daiion-crusades-warp-layer):not(.site-shell[data-daiion-portal-target] .daiion-crusades-warp-layer *) {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;

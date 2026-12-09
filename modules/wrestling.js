@@ -19710,7 +19710,7 @@ function bindWrestlingLandingHallOfChampionsCta() {
   };
   const open = () => {
     if (!isActive()) return;
-    const enter = () => navigateToRoute(routePaths.wrestlingPeople);
+    const enter = () => startDaiionCrusadesConvergencePrototype("combatants");
     if (typeof runDaiionDestinationDeparture === "function") runDaiionDestinationDeparture(enter);
     else enter();
   };

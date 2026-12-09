@@ -2470,6 +2470,61 @@ const daiionDestinationTargets = new Set(Object.keys(daiionArchiveFocusBriefings
 let daiionArchiveStatsRequestId = 0;
 let daiionDestinationSelectedTarget = null;
 let daiionCrusadesConvergenceInProgress = false;
+// The approved Crusades timeline also carries the two existing sibling destinations.
+const daiionPortalDestinations = {
+  combatants: { route: routePaths.wrestlingPeople, title: "Hall of Champions", artwork: "/assets/images/wrestling/hall-of-champions.png", surface: "[data-wrestling-people-prototype-shell]" },
+  arenas: { route: routePaths.wrestlingVenues, title: "Daïion — Fields of Conflict", artwork: "/assets/images/wrestling/fields-conflict.png", surface: "[data-wrestling-venues-prototype-shell]" },
+};
+let daiionPortalEntry = null;
+const daiionPortalArtwork = new Map();
+function prepareDaiionPortalArtwork(target) {
+  const destination = daiionPortalDestinations[target];
+  if (!destination) return null;
+  if (!daiionPortalArtwork.has(target)) {
+    const image = new Image();
+    const ready = new Promise((resolve) => {
+      const timeout = window.setTimeout(() => resolve(false), 5000);
+      image.src = destination.artwork;
+      image.decode().then(() => { window.clearTimeout(timeout); resolve(true); }, () => { window.clearTimeout(timeout); resolve(false); });
+    });
+    daiionPortalArtwork.set(target, ready);
+    ready.then((decoded) => { if (!decoded) daiionPortalArtwork.delete(target); });
+  }
+  return daiionPortalArtwork.get(target);
+}
+function clearDaiionPortalEntry() {
+  const entry = daiionPortalEntry;
+  if (!entry) return;
+  daiionPortalEntry = null;
+  entry.reveal?.cancel();
+  if (entry.surface) entry.surface.inert = entry.wasInert;
+  document.querySelector(".site-shell")?.removeAttribute("data-daiion-portal-target");
+  document.querySelector(".site-shell")?.style.removeProperty("--daiion-portal-artwork");
+  if (typeof cancelDaiionDestinationDeparture === "function") cancelDaiionDestinationDeparture();
+}
+function mountDaiionPortalDestination() {
+  const entry = daiionPortalEntry;
+  if (!entry || entry.mounted) return;
+  entry.promoting = true;
+  try {
+    navigateToRoute(entry.route);
+    if (daiionPortalEntry !== entry) return;
+    entry.mounted = true;
+    entry.surface = document.querySelector(entry.selector);
+    if (!entry.surface) throw new Error("Wrestling portal destination did not mount");
+    entry.wasInert = entry.surface.inert;
+    entry.surface.inert = true;
+    // The decoded aperture artwork stays opaque through mounting, then reveals
+    // the native destination during the existing interface initialization window.
+    const layer = document.querySelector(".daiion-crusades-warp-layer");
+    entry.reveal = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: reducedMotion.matches ? 360 : 1640, easing: "ease-out", fill: "forwards",
+    });
+  } catch (error) {
+    resetDaiionCrusadesConvergencePrototype();
+    throw error;
+  } finally { entry.promoting = false; }
+}
 let daiionCrusadesImpactTimer = 0;
 let daiionCrusadesWarpTimer = 0;
 let daiionCrusadesApertureTimer = 0;
@@ -2480,7 +2535,7 @@ let daiionCrusadesCarouselReadyTimer = 0;
 let daiionCrusadesCampaignInfoReadyTimer = 0;
 
 function setDaiionCrusadesEngineBarDestinationTitle() {
-  const title = "Daiion – Hall of Crusades";
+  const title = daiionPortalEntry?.title || "Daiion – Hall of Crusades";
   if (currentView) {
     currentView.textContent = title;
   }
@@ -2501,6 +2556,10 @@ function getDaiionCrusadesInterfaceShell() {
 }
 
 function setDaiionCrusadesInterfaceControlsEnabled(isEnabled) {
+  if (daiionPortalEntry) {
+    if (daiionPortalEntry.surface) daiionPortalEntry.surface.inert = !isEnabled;
+    return;
+  }
   getDaiionCrusadesInterfaceShell()?.querySelectorAll(".hall-crusades-archive-crystal").forEach((control) => {
     if ("disabled" in control) {
       control.disabled = !isEnabled;
@@ -2534,6 +2593,10 @@ function syncDaiionCrusadesImpactPointFromEmitters() {
 }
 
 function setDaiionCrusadesInterfacePreview(isVisible) {
+  if (daiionPortalEntry) {
+    if (isVisible) mountDaiionPortalDestination();
+    return;
+  }
   const showsShell = getDaiionCrusadesInterfaceShell();
   if (!showsShell) {
     return;
@@ -2555,7 +2618,7 @@ function setDaiionCrusadesInterfacePreview(isVisible) {
   showsShell.setAttribute("aria-hidden", "false");
   showsShell.removeAttribute("inert");
   setDaiionCrusadesInterfaceControlsEnabled(false);
-  if (typeof prepareDaiionCrusadesInterfacePreview === "function") {
+  if (!daiionPortalEntry && typeof prepareDaiionCrusadesInterfacePreview === "function") {
     prepareDaiionCrusadesInterfacePreview();
   }
 }
@@ -2570,7 +2633,7 @@ function completeDaiionCrusadesRoutePromotion() {
     control.removeAttribute("aria-disabled");
   });
 
-  if (showsShell) {
+  if (showsShell && !daiionPortalEntry) {
     showsShell.dataset.wrestlingShowsVariant = "hall-of-crusades";
     delete showsShell.dataset.daiionCrusadesInterfacePreview;
     showsShell.setAttribute("aria-hidden", "false");
@@ -2589,6 +2652,7 @@ function completeDaiionCrusadesRoutePromotion() {
   shell.style.removeProperty("--daiion-crusades-right-converge-y");
   shell.style.removeProperty("--daiion-crusades-impact-x");
   shell.style.removeProperty("--daiion-crusades-impact-y");
+  clearDaiionPortalEntry();
 }
 
 function isDaiionCrusadesRoutePromotionReady(shell) {
@@ -2607,7 +2671,7 @@ function promoteDaiionCrusadesToHallOfCrusadesRoute() {
     return;
   }
 
-  navigateToRoute(routePaths.wrestlingShows, {
+  if (!daiionPortalEntry) navigateToRoute(routePaths.wrestlingShows, {
     historyState: { fromDaiionCrusadesTransition: true },
   });
   completeDaiionCrusadesRoutePromotion();
@@ -2651,11 +2715,12 @@ function resetDaiionCrusadesConvergencePrototype() {
   shell.style.removeProperty("--daiion-crusades-right-converge-y");
   shell.style.removeProperty("--daiion-crusades-impact-x");
   shell.style.removeProperty("--daiion-crusades-impact-y");
+  clearDaiionPortalEntry();
 }
 
-function startDaiionCrusadesConvergencePrototype() {
+async function startDaiionCrusadesConvergencePrototype(target = daiionDestinationSelectedTarget) {
   if (typeof isWorldLandingInteractionBlocked === "function" && isWorldLandingInteractionBlocked("daiion")) return;
-  if (daiionCrusadesConvergenceInProgress || !isDaiionArchiveLandingPath() || daiionDestinationSelectedTarget !== "campaigns") {
+  if (daiionCrusadesConvergenceInProgress || !isDaiionArchiveLandingPath() || (target !== "campaigns" && !daiionPortalDestinations[target])) {
     return;
   }
 
@@ -2667,6 +2732,21 @@ function startDaiionCrusadesConvergencePrototype() {
     return;
   }
 
+  const destination = daiionPortalDestinations[target];
+  if (destination) {
+    const entry = { ...destination, selector: destination.surface, surface: null, mounted: false, promoting: false };
+    daiionPortalEntry = entry;
+    daiionCrusadesConvergenceInProgress = true;
+    const decoded = await prepareDaiionPortalArtwork(target);
+    if (daiionPortalEntry !== entry || !isDaiionArchiveLandingPath()) return;
+    if (!decoded) {
+      resetDaiionCrusadesConvergencePrototype();
+      navigateToRoute(destination.route);
+      return;
+    }
+    shell.dataset.daiionPortalTarget = target;
+    shell.style.setProperty("--daiion-portal-artwork", `url("${destination.artwork}")`);
+  }
   const engineRect = engine.getBoundingClientRect();
   const leftRect = leftEmitter.getBoundingClientRect();
   const rightRect = rightEmitter.getBoundingClientRect();
@@ -2689,7 +2769,7 @@ function startDaiionCrusadesConvergencePrototype() {
   document.querySelectorAll("[data-daiion-destination-target]").forEach((control) => {
     control.setAttribute("aria-disabled", "true");
   });
-  if (typeof preloadDaiionCrusadesInterfaceData === "function") {
+  if (!daiionPortalEntry && typeof preloadDaiionCrusadesInterfaceData === "function") {
     preloadDaiionCrusadesInterfaceData();
   }
 
@@ -2730,7 +2810,7 @@ function startDaiionCrusadesConvergencePrototype() {
     }
 
     syncDaiionCrusadesImpactPointFromEmitters();
-    if (typeof prepareDaiionCrusadesInterfacePreview === "function") {
+    if (!daiionPortalEntry && typeof prepareDaiionCrusadesInterfacePreview === "function") {
       prepareDaiionCrusadesInterfacePreview();
     }
     shell.classList.add("is-daiion-crusades-aperture-opening");
@@ -2767,7 +2847,7 @@ function startDaiionCrusadesConvergencePrototype() {
       }
       shell.classList.add("is-daiion-crusades-interface-ready", "is-daiion-crusades-carousel-revealing");
       setDaiionCrusadesInterfaceControlsEnabled(true);
-      if (typeof syncHallCrusadesPosterNavControls === "function") {
+      if (!daiionPortalEntry && typeof syncHallCrusadesPosterNavControls === "function") {
         syncHallCrusadesPosterNavControls();
       }
       window.clearTimeout(daiionCrusadesCarouselReadyTimer);
@@ -2778,7 +2858,7 @@ function startDaiionCrusadesConvergencePrototype() {
         }
         shell.classList.remove("is-daiion-crusades-carousel-revealing");
         shell.classList.add("is-daiion-crusades-carousel-ready", "is-daiion-crusades-campaign-info-revealing");
-        if (typeof syncHallCrusadesPosterNavControls === "function") {
+        if (!daiionPortalEntry && typeof syncHallCrusadesPosterNavControls === "function") {
           syncHallCrusadesPosterNavControls();
         }
         window.clearTimeout(daiionCrusadesCampaignInfoReadyTimer);
@@ -2892,6 +2972,7 @@ function setDaiionDestinationTarget(target) {
   }
 
   daiionDestinationSelectedTarget = target;
+  prepareDaiionPortalArtwork(target);
   syncDaiionDestinationSelection();
 }
 
@@ -2910,7 +2991,7 @@ function routeDaiionArchiveFocusPanel() {
   }
 
   const enter = () => {
-    if (routeTarget === routePaths.wrestlingShows && daiionDestinationSelectedTarget === "campaigns") {
+    if (routeTarget === routePaths.wrestlingShows || routeTarget === daiionPortalDestinations[daiionDestinationSelectedTarget]?.route) {
       startDaiionCrusadesConvergencePrototype();
       return;
     }

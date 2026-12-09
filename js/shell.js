@@ -4793,6 +4793,9 @@ function updateShellRouteContext(route = getRouteFromUrl(), targetName = "") {
     return;
   }
 
+  if (daiionPortalEntry && route.canonicalUrl !== daiionPortalEntry.route && route.name !== "wrestling") {
+    resetDaiionCrusadesConvergencePrototype();
+  }
   const activeMusicTransport = route.name === "music" && daiionGatewayTransition?.worldName === "soundtrack"
     && daiionGatewayTransition.promoted && daiionGatewayTransition.generation === portfolioGatewayGeneration;
   if (route.name !== "music") {
@@ -7234,8 +7237,8 @@ function setDaiionInformationContext(key = "") {
     destination.setAttribute("aria-hidden", String(!showDestinations));
     if (!showDestinations) {
       cancelDaiionGalleryReveal();
-      const promotingCrusades = getRouteFromUrl().name === "wrestling-shows" &&
-        typeof isDaiionCrusadesRoutePromotionReady === "function" && isDaiionCrusadesRoutePromotionReady(shell);
+      const promotingCrusades = daiionPortalEntry?.promoting || (getRouteFromUrl().name === "wrestling-shows" &&
+        typeof isDaiionCrusadesRoutePromotionReady === "function" && isDaiionCrusadesRoutePromotionReady(shell));
       if (isDaiionDestinationDepartureActive() && shell.classList.contains("is-daiion-crusades-converging") &&
           !promotingCrusades && typeof resetDaiionCrusadesConvergencePrototype === "function") {
         resetDaiionCrusadesConvergencePrototype();
