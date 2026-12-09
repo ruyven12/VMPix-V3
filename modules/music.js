@@ -18194,8 +18194,85 @@ function createMusicShowsStateTemplates() {
 }
 
 // One local image handoff; Shell still owns the route, history and Back.
-const MUSIC_SHOW_MEMORY_TIMING = Object.freeze({ departure: 320, arrival: 500 });
+const MUSIC_SHOW_MEMORY_TIMING = Object.freeze({ departure: 320, arrival: 500, artwork: 300 });
 let musicShowMemoryEntry = null;
+
+function getMusicShowArtworkUrl(image) {
+  const value = typeof image === "string" ? image : image?.currentSrc || image?.src || "";
+  try { return value ? new URL(value, document.baseURI).href : ""; } catch { return ""; }
+}
+
+function preloadMusicShowPoster(show, source) {
+  const url = getMusicShowArtworkUrl(String(show.capturedPoster || show.poster || "").trim());
+  if (!url || !isMusicShowPosterImageSrc(url) || url === getMusicShowArtworkUrl(SET_GALLERY_NO_POSTER_IMAGE_SRC)
+      || url === getMusicShowArtworkUrl(source)) return null;
+  const image = new Image(); let done = false, resolveReady;
+  const ready = new Promise(resolve => { resolveReady = resolve; });
+  const finish = result => {
+    if (done) return;
+    done = true; clearTimeout(timer); image.onload = image.onerror = null;
+    if (!result) image.removeAttribute("src");
+    resolveReady(result);
+  };
+  const cancel = () => finish(null), timer = setTimeout(cancel, 8000);
+  image.decoding = "async"; image.referrerPolicy = "strict-origin-when-cross-origin";
+  image.onerror = cancel;
+  image.onload = async () => {
+    try { if (image.decode) await image.decode(); } catch { cancel(); return; }
+    finish(image.naturalWidth && image.naturalHeight ? image : null);
+  };
+  image.src = url;
+  return { ready, cancel };
+}
+
+function blendMusicShowPoster(session, image) {
+  if (canonicalMusicShowSession !== session || session.context !== v3RouteContext) return;
+  const view = session.view, artwork = view.element.querySelector(".synchronicity-show-artwork");
+  const previous = artwork.querySelector("img");
+  if (getMusicShowArtworkUrl(previous) === getMusicShowArtworkUrl(image) || session.artworkBlend) return;
+  if (!previous || reducedMotion.matches || typeof artwork.animate !== "function") { view.showImage(image, "poster"); return; }
+  const entry = musicShowMemoryEntry?.session === session ? musicShowMemoryEntry : null;
+  const duration = MUSIC_SHOW_MEMORY_TIMING.artwork;
+  const start = Math.max(document.timeline.currentTime, (entry?.arrivalTime ?? -Infinity) + MUSIC_SHOW_MEMORY_TIMING.arrival - duration);
+  const poster = image.cloneNode(); poster.alt = "Show poster for " + view.title.textContent; poster.draggable = false;
+  poster.style.opacity = "0";
+  artwork.dataset.artworkBlending = ""; artwork.append(poster);
+  const blend = { animations: [] }; session.artworkBlend = blend;
+  const animate = (node, frames, timing, clock, owner) => {
+    const animation = node.animate(frames, { ...timing, fill: "both" }); animation.startTime = clock;
+    owner.push(animation); return animation;
+  };
+  const opacity = (node, from, to, owner) => animate(node, [{ opacity: from }, { opacity: to }],
+    { duration, easing: "ease-in-out" }, start, owner);
+  opacity(previous, 1, 0, blend.animations);
+  const incoming = opacity(poster, 0, 1, blend.animations);
+  if (entry?.flight?.isConnected && entry.samples) {
+    const movingPoster = poster.cloneNode(); movingPoster.alt = "";
+    Object.assign(movingPoster.style, { width: image.naturalWidth + "px", height: image.naturalHeight + "px" });
+    entry.flight.append(movingPoster);
+    const frames = entry.samples.map(({ offset, width, height, sx, sy }) => {
+      const fit = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+      return { offset, transform: `translate(${(width - image.naturalWidth * fit) / 2 / sx}px, ${(height - image.naturalHeight * fit) / 2 / sy}px) scale(${fit / sx}, ${fit / sy})` };
+    });
+    animate(movingPoster, frames, { duration: MUSIC_SHOW_MEMORY_TIMING.arrival }, entry.arrivalTime, entry.animations);
+    opacity(entry.photo, 1, 0, entry.animations); opacity(movingPoster, 0, 1, entry.animations);
+  }
+  const finish = commit => {
+    if (session.artworkBlend !== blend) return;
+    session.artworkBlend = null; session.cancelArtwork = null;
+    reducedMotion.removeEventListener("change", motion);
+    // Establish the endpoint before releasing filled animation values.
+    if (commit) { previous.remove(); poster.style.removeProperty("opacity"); artwork.dataset.imageKind = "poster"; }
+    else poster.remove();
+    delete artwork.dataset.artworkBlending;
+    blend.animations.forEach(animation => animation.cancel());
+  };
+  const motion = () => { if (reducedMotion.matches) finish(true); };
+  session.cancelArtwork = () => finish(false);
+  reducedMotion.addEventListener("change", motion);
+  incoming.finished.then(() => finish(true)).catch(() => {});
+}
+
 
 function finishMusicShowMemoryEntry(arrived = false) {
   const entry = musicShowMemoryEntry;
@@ -18218,9 +18295,8 @@ function finishMusicShowMemoryEntry(arrived = false) {
   }
   entry.animations.forEach(animation => animation.cancel());
   entry.flight?.remove();
-  if (arrived && entry.replacement && entry.context === v3RouteContext) {
-    entry.view.showImage(entry.replacement.image, "poster");
-  }
+  if (!entry.session) entry.posterLoad?.cancel();
+  if (arrived && entry.posterImage && entry.context === v3RouteContext) blendMusicShowPoster(entry.session, entry.posterImage);
   entry.memories?.setPaused(false);
   if (arrived) entry.session?.sync();
   else if (musicShowSelectionPreview?.id === entry.id) musicShowSelectionPreview = null;
@@ -18241,7 +18317,8 @@ function startMusicShowMemoryEntry(show, image, navigate) {
   } : null;
   const surroundings = [...viewport.children].filter(node => node.getBoundingClientRect().height > 0);
   const entry = { id: getMusicShowIdValue(show), viewport, source, drawn, sourceImage: source ? image : null,
-    memories: synchronicityMemoriesSession, animations: [], frame: 0, promoted: false, sourceContext };
+    memories: synchronicityMemoriesSession, animations: [], frame: 0, promoted: false, sourceContext,
+    posterLoad: preloadMusicShowPoster(show, image) };
   musicShowMemoryEntry = entry;
   entry.cancel = () => finishMusicShowMemoryEntry();
   entry.block = event => { event.preventDefault(); event.stopPropagation(); };
@@ -18299,7 +18376,7 @@ function startMusicShowMemoryEntry(show, image, navigate) {
 function prepareMusicShowMemoryArrival(session, view) {
   const entry = musicShowMemoryEntry;
   if (!entry?.promoted || entry.id !== getMusicShowIdValue(session.show)) return;
-  entry.session = session; entry.context = v3RouteContext; entry.view = view;
+  entry.session = session; entry.context = v3RouteContext; entry.view = view; session.memoryEntry = true;
   entry.viewport.dataset.memoryEntry = "arrival";
   view.element.dataset.memoryArrival = ""; view.element.inert = true;
   entry.frame = requestAnimationFrame(() => {
@@ -18307,11 +18384,14 @@ function prepareMusicShowMemoryArrival(session, view) {
     const image = view.element.querySelector(".synchronicity-show-artwork img");
     const box = image?.getBoundingClientRect();
     const duration = MUSIC_SHOW_MEMORY_TIMING.arrival;
+    entry.arrivalTime = document.timeline.currentTime;
     if (entry.flight && box?.width > 0 && box.height > 0) {
       const fit = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
-      const target = { width: image.naturalWidth * fit, height: image.naturalHeight * fit };
-      target.left = box.left + (box.width - target.width) / 2; target.top = box.top + (box.height - target.height) / 2;
-      const source = entry.source, frames = [], photos = [];
+      const photoTarget = { width: image.naturalWidth * fit, height: image.naturalHeight * fit };
+      // A shared frame ends at the full artwork box. Each image keeps its own
+      // contained size; different poster proportions cannot jump at landing.
+      const target = box;
+      const source = entry.source, frames = [], photos = []; entry.samples = [];
       // Precompute the crop opening with inverse image scale: no per-frame reads,
       // regenerated geometry or stretched photograph, including portrait sources.
       for (let i = 0; i <= 24; i++) {
@@ -18320,7 +18400,8 @@ function prepareMusicShowMemoryArrival(session, view) {
         const width = mix(source.width * 1.04, target.width), height = mix(source.height * 1.04, target.height);
         const x = mix(source.left - source.width * .02, target.left), y = mix(source.top - source.height * .02, target.top);
         const sx = width / source.width, sy = height / source.height;
-        const iw = mix(entry.drawn.width * 1.04, target.width), ih = mix(entry.drawn.height * 1.04, target.height);
+        const iw = mix(entry.drawn.width * 1.04, photoTarget.width), ih = mix(entry.drawn.height * 1.04, photoTarget.height);
+        entry.samples.push({ offset, width, height, sx, sy });
         frames.push({ offset, transform: `translate(${x - source.left}px, ${y - source.top}px) scale(${sx}, ${sy})` });
         photos.push({ offset, transform: `translate(${(width - iw) / 2 / sx}px, ${(height - ih) / 2 / sy}px) scale(${iw / entry.drawn.width / sx}, ${ih / entry.drawn.height / sy})` });
       }
@@ -18333,6 +18414,9 @@ function prepareMusicShowMemoryArrival(session, view) {
     entry.animations.push(view.element.animate(
       [{ opacity: 0 }, { opacity: 0, offset: .44 }, { opacity: 1 }], { duration, easing: "ease-in-out", fill: "both" }));
     const last = entry.animations[entry.animations.length - 1];
+    // All travel and artwork tracks share one clock, including late-ready posters.
+    entry.animations.filter(animation => animation.effect.getTiming().duration === duration).forEach(animation => { animation.startTime = entry.arrivalTime; });
+    if (entry.posterImage) blendMusicShowPoster(session, entry.posterImage);
     last.finished.then(() => { if (musicShowMemoryEntry === entry) finishMusicShowMemoryEntry(true); }).catch(() => {});
   });
 }
@@ -18993,6 +19077,7 @@ function clearCanonicalMusicShowDetail() {
   const session = canonicalMusicShowSession; canonicalMusicShowSession = null;
   if (!session) return;
   if (musicShowMemoryEntry?.session === session) finishMusicShowMemoryEntry();
+  session.cancelArtwork?.();
   session.view?.bill.dispose(); session.cancelImage?.(); session.observer?.disconnect();
   cancelAnimationFrame(session.frame); document.removeEventListener("visibilitychange", session.sync);
 }
@@ -21267,23 +21352,18 @@ function renderMusicShowDetail(show) {
   session.observer = new MutationObserver(sync);
   for (let node = showDetail; node; node = node.parentElement) session.observer.observe(node, { attributes: true, attributeFilter: ["hidden","inert","aria-hidden","data-v3-booting"] });
   document.addEventListener("visibilitychange", sync); session.frame = requestAnimationFrame(sync);
-  const poster = String(show.capturedPoster || show.poster || "").trim();
-  if (isMusicShowPosterImageSrc(poster) && poster !== SET_GALLERY_NO_POSTER_IMAGE_SRC && poster !== image?.src) {
-    const preview = new Image(); let done = false;
-    const cancel = () => { if (done) return; done = true; clearTimeout(timer); preview.onload = preview.onerror = null; preview.removeAttribute("src"); };
-    const timer = setTimeout(cancel, 8000); session.cancelImage = cancel;
-    preview.decoding = "async"; preview.referrerPolicy = "strict-origin-when-cross-origin";
-    preview.onerror = cancel; preview.onload = async () => {
-      try { if (preview.decode) await preview.decode(); } catch { cancel(); return; }
-      if (!done && current() && preview.naturalWidth && preview.naturalHeight) {
-        // Preserve the selected photograph for the whole flight. Only decoded
-        // replacement artwork may take over once it has landed.
-        if (musicShowMemoryEntry?.session === session) musicShowMemoryEntry.replacement = { image: preview.cloneNode() };
-        else view.showImage(preview, "poster");
-        cancel();
-      }
-    }; preview.src = poster;
-  }
+  const memoryEntry = musicShowMemoryEntry?.session === session ? musicShowMemoryEntry : null;
+  const posterLoad = memoryEntry?.posterLoad || preloadMusicShowPoster(show, image);
+  session.cancelImage = posterLoad?.cancel;
+  posterLoad?.ready.then(poster => {
+    if (!poster || !current()) return;
+    const entry = musicShowMemoryEntry?.session === session ? musicShowMemoryEntry : null;
+    if (entry) {
+      entry.posterImage = poster;
+      if (entry.arrivalTime !== undefined) blendMusicShowPoster(session, poster);
+    } else if (session.memoryEntry) blendMusicShowPoster(session, poster);
+    else view.showImage(poster, "poster");
+  });
 }
 
 function renderUnusedShowDetailLegacyPreview(show, relationships) {

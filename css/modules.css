@@ -35984,6 +35984,17 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
   will-change: transform;
 }
 
+/* Decoded artwork shares one content box during the flight-to-detail handoff. */
+.synchronicity-show-artwork[data-artwork-blending] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.synchronicity-show-artwork[data-artwork-blending] > img {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* The canonical route uses the same selected Synchronicity panel and scroller. */
 .synchronicity-viewport[data-canonical-show] { overflow-y: auto; }
 .synchronicity-viewport[data-canonical-show] > :not([data-show-detail]) { display: none; }
