@@ -5095,6 +5095,11 @@ function cancelShellDataConduit(reason = "navigation") {
 
 // Only the existing Music hero commit and terminal gallery states report here.
 function reportShellDataConduitReadiness(context, albumId, status, photoKey = "") {
+  const veil = zhentoRhythmEntry;
+  if (veil?.crossPillar && veil.routeName === "set-detail" && context === v3RouteContext
+      && context !== veil.sourceContext && getRouteFromUrl().canonicalUrl === veil.url
+      && ["ready", "empty", "error", "unavailable"].includes(status)
+      && (status !== "ready" || (albumId && photoKey))) veil.contentReady = true;
   const passage = shellBackSweep;
   if (passage?.kind !== "data-conduit" || !passage.restored ||
       passage.generation !== shellPassageGeneration || context !== v3RouteContext ||
@@ -6079,10 +6084,45 @@ const ZHENTO_VEIL_PROFILES = Object.freeze({
     artwork: "/assets/media/background/zhento-harmony.png", surface: "[data-harmony-arrival]" }),
 });
 
+// Ownership follows content routes, not the control that opened them. Gallery-local routes are excluded.
+const ZHENTO_PILLAR_ROUTES = Object.freeze({
+  "music-bands": ["bands", "[data-rhythm-viewport]", "[data-music-bands-index]"],
+  "band-detail": ["bands", "[data-band-detail-viewport]", "[data-band-detail-content]"],
+  "sets-archive": ["bands", "[data-sets-archive]"],
+  "set-detail": ["bands", "[data-set-dossier-viewport]", "[data-set-gallery]"],
+  "music-people": ["people", "[data-music-people-index]"],
+  "person-detail": ["people", "[data-person-detail]"],
+  "music-venues": ["venues", "[data-harmony-arrival]", "[data-harmony-arrival], [data-music-venues-index], [data-harmony-sigil]"],
+  "music-venue-detail": ["venues", "[data-venue-detail]"],
+  "music-venue-events": ["venues", ".venue-events-screen"],
+  "music-shows": ["shows", "[data-synchronicity-viewport]", ".synchronicity-memories, .synchronicity-drawer-dock"],
+  "show-detail": ["shows", "[data-show-detail]"],
+});
+
+function startZhentoPillarTraversal(url, options = {}) {
+  if (zhentoRhythmEntry?.promoting || reducedMotion.matches || options.navigationDirection === "back"
+      || options.navigationCause === "back-forward" || options.replaceHistory) return false;
+  const source = getRouteFromUrl(), target = getRouteFromUrlWithPrototypePrecedence(url);
+  const from = ZHENTO_PILLAR_ROUTES[source.name], to = ZHENTO_PILLAR_ROUTES[target.name];
+  if (!from || !to || from[0] === to[0] || target.isUnknown) return false;
+  if (zhentoRhythmEntry?.url === target.canonicalUrl) return true;
+  if (zhentoRhythmEntry) cancelZhentoRhythmEntry();
+  if (shellBackSweep || bandRecordOpening || shell.inert) return false;
+  return startZhentoRhythmEntry({ kind: "pillar", source, target, from, to, options });
+}
+
+function isZhentoVeilContentReady(entry, surface) {
+  if (!entry.crossPillar || ["music-bands", "music-people", "music-venues", "music-shows"].includes(entry.routeName)) return true;
+  if (entry.routeName === "set-detail") return Boolean(entry.contentReady);
+  if (entry.routeName === "band-detail") return !["idle", "loading"].includes(musicBandsIndex.dataset.bandsDataState);
+  // Optional relationships may keep loading; the destination identity must reach a settled state.
+  return !surface.querySelector('[data-person-detail-state="loading"], [data-person-detail-state="preparing"], [data-music-venue-detail-state="loading"], [data-music-shows-state="loading"]');
+}
+
 function startZhentoEtherealVeil(entry, profile, promote) {
   const timing = ZHENTO_VEIL_TIMING;
   const current = () => zhentoRhythmEntry === entry
-    && getRouteFromUrl().name === (entry.promoted ? entry.routeName : "music");
+    && getRouteFromUrl().name === (entry.promoted ? entry.routeName : entry.sourceRouteName || "music");
   const stage = name => { shell.dataset.zhentoRhythmEntry = `veil-${name}`; };
   const layer = document.createElement("div");
   layer.className = "zhento-ethereal-veil";
@@ -6284,6 +6324,12 @@ function startZhentoEtherealVeil(entry, profile, promote) {
   };
   const fail = () => {
     if (!current()) return;
+    if (entry.crossPillar && entry.promoted) {
+      // Restore the existing source history entry under coverage; never push/replace a duplicate.
+      entry.rollingBack = true;
+      window.history.back();
+      return;
+    }
     try {
       // A failed mounted surface must never be exposed by the timeout.
       if (entry.promoted) {
@@ -6428,13 +6474,14 @@ function startZhentoEtherealVeil(entry, profile, promote) {
     if (!current()) return;
     promote();
     if (!current()) return;
-    const layoutDeadline = performance.now() + timing.layoutDeadline;
+    const layoutDeadline = performance.now() + (entry.crossPillar ? timing.deadline : timing.layoutDeadline);
     let settled = false;
     do {
       // Preserve the existing two-frame destination layout settlement.
       await frame(); await frame();
       if (!current()) return;
       const surface = document.querySelector(profile.surface);
+      if (surface && !isZhentoVeilContentReady(entry, surface)) continue;
       const rect = surface?.getBoundingClientRect();
       const host = surface?.closest(".music-nexus-shell") || surface;
       settled = Boolean(surface && !surface.hidden && rect?.width > 0 && rect.height > 0
@@ -6548,10 +6595,11 @@ function cancelZhentoRhythmEntry() {
   if (getRouteFromUrl().name === "music-people") syncMusicPeopleSignatureMotion();
   if (getRouteFromUrl().name === "music-venues") syncHarmonyEngineTitle(true);
 }
-function startZhentoRhythmEntry() {
-  const landing = document.querySelector("[data-zhento-landing]");
-  const destination = landing?.dataset.selectedDestination;
-  if (isWorldLandingInteractionBlocked("zhento") || zhentoRhythmEntry || getRouteFromUrl().name !== "music" || !["bands", "shows", "venues", "people"].includes(destination)) return;
+function startZhentoRhythmEntry(traversal = null) {
+  const crossPillar = traversal?.kind === "pillar";
+  const landing = crossPillar ? null : document.querySelector("[data-zhento-landing]");
+  const destination = crossPillar ? traversal.to[0] : landing?.dataset.selectedDestination;
+  if (isWorldLandingInteractionBlocked("zhento") || zhentoRhythmEntry || (!crossPillar && getRouteFromUrl().name !== "music") || !["bands", "shows", "venues", "people"].includes(destination)) return false;
   const engine = document.querySelector("[data-portfolio-engine]");
   const left = engine?.querySelector(".portfolio-engine-left-core");
   const right = engine?.querySelector(".portfolio-engine-reactor");
@@ -6559,11 +6607,15 @@ function startZhentoRhythmEntry() {
   const entry = { timers: [], retirements: [], layer: null, wasInert: shell.inert, promoting: false, promoted: false,
     url: destination === "shows" ? routePaths.musicShows : destination === "people" ? routePaths.musicPeople : destination === "venues" ? routePaths.musicVenues : routePaths.musicBands,
     routeName: destination === "shows" ? "music-shows" : destination === "people" ? "music-people" : destination === "venues" ? "music-venues" : "music-bands" };
+  if (crossPillar) Object.assign(entry, { crossPillar: true, sourceRouteName: traversal.source.name,
+    sourceContext: v3RouteContext, sourceUrl: traversal.source.canonicalUrl,
+    url: traversal.target.canonicalUrl, routeName: traversal.target.name, options: traversal.options });
   zhentoRhythmEntry = entry;
   shell.dataset.zhentoRhythmEntry = "accepted";
   shell.inert = true;
   // Retire only the source interface. Its artwork/atmosphere and entrance transforms stay intact.
-  for (const node of landing.children) {
+  const departing = crossPillar ? document.querySelectorAll(traversal.from[2] || traversal.from[1]) : landing.children;
+  for (const node of departing) {
     if (node.classList.contains("zhento-landing__artwork") || node.hidden) continue;
     const opacity = getComputedStyle(node).opacity;
     entry.retirements.push(node.animate([{ opacity }, { opacity: 0 }], {
@@ -6576,7 +6628,7 @@ function startZhentoRhythmEntry() {
     if (zhentoRhythmEntry !== entry) return;
     entry.promoting = true;
     try {
-      navigateToRoute(entry.url);
+      navigateToRoute(entry.url, entry.options || {});
       entry.promoted = true;
     } finally {
       entry.promoting = false;
@@ -6590,10 +6642,13 @@ function startZhentoRhythmEntry() {
     try { promote(); } finally { cancelZhentoRhythmEntry(); }
     return;
   }
-  const veilProfile = ZHENTO_VEIL_PROFILES[destination];
+  const destinationProfile = ZHENTO_VEIL_PROFILES[destination];
+  const sourceProfile = crossPillar ? ZHENTO_VEIL_PROFILES[traversal.from[0]] : null;
+  const veilProfile = crossPillar ? { ...destinationProfile,
+    origin: sourceProfile.arrival || sourceProfile.destination, surface: traversal.to[1] } : destinationProfile;
   if (veilProfile) {
     startZhentoEtherealVeil(entry, veilProfile, promote);
-    return;
+    return true;
   }
   const engineRect = engine.getBoundingClientRect();
   const x = engineRect.left + engineRect.width / 2;
@@ -10255,6 +10310,7 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
     if (event.target?.closest?.("[data-prototype-engine-return], [data-shell-back], [data-venue-detail-back]")) rememberUnfinishedHarmony();
   }, { capture: true });
   window.addEventListener("popstate", (event) => {
+    const failedVeil = Boolean(zhentoRhythmEntry?.rollingBack);
     const interruptedHarmony = interruptedHarmonyEntry === v3RouteContext.entry;
     interruptedHarmonyEntry = null;
     resetShellMenu(); // Also clear before same-route local-history handlers return.
@@ -10281,6 +10337,7 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
       if (typeof stabilizeShellViewport === "function") stabilizeShellViewport(targetRoute, { historyState });
       try { window.__v3AnalyticsBoot?.commit(targetRoute); } catch { /* Analytics is optional. */ }
     };
+    if (failedVeil) { cancelShellBackSweep(); restore(); return; }
     if (isAdjacentBack && interruptedHarmony && shellRenderedRoute?.name === "music-venue-detail" && targetRoute.name === "music-venues") {
       cancelShellBackSweep();
       restore();
@@ -10336,10 +10393,10 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
   });
   reducedMotion.addEventListener("change", () => {
     if (!zhentoRhythmEntry || !reducedMotion.matches) return;
-    const shouldEnter = !zhentoRhythmEntry.promoted && getRouteFromUrl().name === "music";
-    const targetUrl = zhentoRhythmEntry.url;
+    const shouldEnter = !zhentoRhythmEntry.promoted && getRouteFromUrl().name === (zhentoRhythmEntry.sourceRouteName || "music");
+    const targetUrl = zhentoRhythmEntry.url, options = zhentoRhythmEntry.options || {};
     cancelZhentoRhythmEntry();
-    if (shouldEnter) navigateToRoute(targetUrl);
+    if (shouldEnter) navigateToRoute(targetUrl, options);
   });
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", () => { updateViewportMetrics(); fitZhentoLowerThirdBody(); });

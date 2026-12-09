@@ -1082,6 +1082,8 @@ function navigateToRoute(url, options = {}) {
   // Passage intent stays in memory and never enters history or resume snapshots.
   const { dataConduitIntent, ...routeOptions } = options;
   options = routeOptions;
+  // Explicit forward cross-Pillar navigation only; browser history never enters this hook.
+  if (typeof startZhentoPillarTraversal === "function" && startZhentoPillarTraversal(url, options)) return;
   if (typeof isRepeatedShellDataConduitIntent === "function" && isRepeatedShellDataConduitIntent(dataConduitIntent)) return;
   if (typeof cancelShellDataConduit === "function") cancelShellDataConduit("navigation");
   if (typeof navigateIncidentRoute === "function" && navigateIncidentRoute(getRouteFromUrlWithPrototypePrecedence(url), options)) return;

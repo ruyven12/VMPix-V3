@@ -6622,6 +6622,9 @@ function playHarmonyVenueSoloArrival(arrival, context, venue) {
     return finished;
   };
   async function run() {
+    // Cross-Pillar transport must finish before the existing solo title starts its own clock.
+    while (arrival.ownsView() && zhentoRhythmEntry?.crossPillar) await nextFrame();
+    if (!arrival.ownsView()) return arrival.finish();
     // The existing router owns the initial viewport reset and any saved scroll.
     const deadline = performance.now() + 180;
     await nextFrame();
@@ -8026,7 +8029,7 @@ function prepareBandIdentityReveal(band, options = {}) {
       return;
     }
     // Let the Shell finish handing the actual title into this single HUD.
-    if (bandDetailViewport.hidden || bandDetailViewport.hasAttribute("data-band-record-stage")) return;
+    if (bandDetailViewport.hidden || bandDetailViewport.hasAttribute("data-band-record-stage") || zhentoRhythmEntry?.crossPillar) return;
     // Shell owns the scroll reset. Wait for it and font geometry without a new timed stage.
     if (bandDetailContent.scrollTop > 1 || document.fonts?.status === "loading") {
       session.frame = requestAnimationFrame(sync); return;
@@ -8053,6 +8056,7 @@ function prepareBandIdentityReveal(band, options = {}) {
   };
   session.observer = new MutationObserver(sync);
   session.observer.observe(bandDetailViewport, { attributes:true, attributeFilter:["hidden", "data-band-record-stage"] });
+  session.observer.observe(shell, { attributes:true, attributeFilter:["data-zhento-rhythm-entry"] });
   hud.addEventListener("animationend", session.onEnd);
   hud.addEventListener("animationcancel", session.onEnd);
   bandDetailContent.addEventListener("scroll", session.onScroll, { passive:true });
