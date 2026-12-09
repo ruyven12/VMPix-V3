@@ -35961,6 +35961,29 @@ html[data-v3-booting] .music-people-loading :is(.music-people-loading-motif, .mu
 }
 
 
+
+/* SD1: local image-led Show entry; the viewport background and Engine stay live. */
+.synchronicity-viewport[data-memory-entry] { pointer-events: none; }
+.synchronicity-show[data-memory-arrival] { opacity: 0; }
+.synchronicity-show[data-memory-arrival] .synchronicity-show-artwork { opacity: 0; }
+.synchronicity-memory-flight {
+  position: fixed;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+.synchronicity-memory-flight > img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  max-width: none;
+  margin: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
 /* The canonical route uses the same selected Synchronicity panel and scroller. */
 .synchronicity-viewport[data-canonical-show] { overflow-y: auto; }
 .synchronicity-viewport[data-canonical-show] > :not([data-show-detail]) { display: none; }

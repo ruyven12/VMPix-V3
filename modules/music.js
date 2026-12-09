@@ -18193,22 +18193,169 @@ function createMusicShowsStateTemplates() {
   return templates;
 }
 
+// One local image handoff; Shell still owns the route, history and Back.
+const MUSIC_SHOW_MEMORY_TIMING = Object.freeze({ departure: 320, arrival: 500 });
+let musicShowMemoryEntry = null;
+
+function finishMusicShowMemoryEntry(arrived = false) {
+  const entry = musicShowMemoryEntry;
+  if (!entry) return;
+  musicShowMemoryEntry = null;
+  clearTimeout(entry.timer); clearTimeout(entry.deadline); cancelAnimationFrame(entry.frame);
+  entry.observer.disconnect();
+  window.removeEventListener("popstate", entry.cancel);
+  window.removeEventListener("pagehide", entry.cancel);
+  window.removeEventListener("resize", entry.settle);
+  reducedMotion.removeEventListener("change", entry.motion);
+  entry.viewport.removeEventListener("click", entry.block, true);
+  entry.viewport.removeEventListener("keydown", entry.key, true);
+  delete entry.viewport.dataset.memoryEntry;
+  if (!entry.promoted && synchronicityArchiveDrawer) synchronicityArchiveDrawer.canonicalOrigin = null;
+  entry.sourceImage?.style.removeProperty("visibility");
+  if (entry.view) {
+    delete entry.view.element.dataset.memoryArrival;
+    entry.view.element.inert = false;
+  }
+  entry.animations.forEach(animation => animation.cancel());
+  entry.flight?.remove();
+  if (arrived && entry.replacement && entry.context === v3RouteContext) {
+    entry.view.showImage(entry.replacement.image, "poster");
+  }
+  entry.memories?.setPaused(false);
+  if (arrived) entry.session?.sync();
+  else if (musicShowSelectionPreview?.id === entry.id) musicShowSelectionPreview = null;
+}
+
+function startMusicShowMemoryEntry(show, image, navigate) {
+  const viewport = document.querySelector("[data-synchronicity-viewport]");
+  if (getRouteFromUrl().name !== "music-shows" || !viewport || reducedMotion.matches || typeof viewport.animate !== "function") return false;
+  const sourceContext = v3RouteContext;
+  const box = image?.isConnected && image.complete && image.naturalWidth > 0 ? image.getBoundingClientRect() : null;
+  const fit = box ? getComputedStyle(image).objectFit : "contain";
+  const scale = box ? Math[fit === "cover" ? "max" : "min"](box.width / image.naturalWidth, box.height / image.naturalHeight) : 0;
+  const drawn = box ? { width: image.naturalWidth * scale, height: image.naturalHeight * scale } : null;
+  const source = box && box.width > 0 && box.height > 0 ? {
+    left: box.left + (fit === "cover" ? 0 : (box.width - drawn.width) / 2),
+    top: box.top + (fit === "cover" ? 0 : (box.height - drawn.height) / 2),
+    width: fit === "cover" ? box.width : drawn.width, height: fit === "cover" ? box.height : drawn.height
+  } : null;
+  const surroundings = [...viewport.children].filter(node => node.getBoundingClientRect().height > 0);
+  const entry = { id: getMusicShowIdValue(show), viewport, source, drawn, sourceImage: source ? image : null,
+    memories: synchronicityMemoriesSession, animations: [], frame: 0, promoted: false, sourceContext };
+  musicShowMemoryEntry = entry;
+  entry.cancel = () => finishMusicShowMemoryEntry();
+  entry.block = event => { event.preventDefault(); event.stopPropagation(); };
+  entry.key = event => {
+    if (event.key === "Escape") { entry.block(event); finishMusicShowMemoryEntry(entry.promoted); }
+    else if (["Enter", " "].includes(event.key)) entry.block(event);
+  };
+  entry.commit = () => {
+    if (musicShowMemoryEntry !== entry || entry.promoted) return;
+    if (v3RouteContext !== sourceContext || getRouteFromUrl().name !== "music-shows") { entry.cancel(); return; }
+    entry.promoted = true;
+    if (musicShowSelectionPreview) musicShowSelectionPreview.at = performance.now();
+    navigate();
+    if (!entry.view) finishMusicShowMemoryEntry();
+  };
+  entry.settle = () => {
+    if (musicShowMemoryEntry !== entry) return;
+    entry.commit();
+    if (musicShowMemoryEntry === entry) finishMusicShowMemoryEntry(true);
+  };
+  entry.motion = () => { if (reducedMotion.matches) entry.settle(); };
+  entry.observer = new MutationObserver(() => {
+    if (musicShowMemoryEntry === entry && v3RouteContext !== (entry.context || sourceContext)) entry.cancel();
+  });
+  entry.observer.observe(shell, { attributes: true, attributeFilter: ["data-shell-route"] });
+  window.addEventListener("popstate", entry.cancel);
+  window.addEventListener("pagehide", entry.cancel);
+  window.addEventListener("resize", entry.settle);
+  reducedMotion.addEventListener("change", entry.motion);
+  viewport.addEventListener("click", entry.block, true);
+  viewport.addEventListener("keydown", entry.key, true);
+  viewport.dataset.memoryEntry = "departure";
+  entry.memories?.setPaused(true);
+  if (source) {
+    const flight = document.createElement("div"), photo = image.cloneNode();
+    flight.className = "synchronicity-memory-flight"; flight.setAttribute("aria-hidden", "true");
+    photo.removeAttribute("id"); photo.alt = "";
+    Object.assign(flight.style, { left: source.left + "px", top: source.top + "px", width: source.width + "px", height: source.height + "px" });
+    Object.assign(photo.style, { width: drawn.width + "px", height: drawn.height + "px",
+      transform: `translate(${(source.width - drawn.width) / 2}px, ${(source.height - drawn.height) / 2}px)` });
+    flight.append(photo); document.body.append(flight); entry.flight = flight; entry.photo = photo;
+    image.style.visibility = "hidden";
+    entry.focal = flight.animate([{ transform: "none" }, { transform: `translate(${-source.width * .02}px, ${-source.height * .02}px) scale(1.04)` }],
+      { duration: MUSIC_SHOW_MEMORY_TIMING.departure, easing: "ease-in-out", fill: "both" });
+    entry.animations.push(entry.focal);
+  }
+  for (const node of surroundings) entry.animations.push(node.animate([{ opacity: getComputedStyle(node).opacity }, { opacity: 0 }],
+    { duration: MUSIC_SHOW_MEMORY_TIMING.departure, easing: "ease-in-out", fill: "both" }));
+  entry.timer = setTimeout(entry.commit, MUSIC_SHOW_MEMORY_TIMING.departure);
+  // A hidden tab or interrupted animation must never leave content suppressed.
+  entry.deadline = setTimeout(entry.settle, 2000);
+  return true;
+}
+
+function prepareMusicShowMemoryArrival(session, view) {
+  const entry = musicShowMemoryEntry;
+  if (!entry?.promoted || entry.id !== getMusicShowIdValue(session.show)) return;
+  entry.session = session; entry.context = v3RouteContext; entry.view = view;
+  entry.viewport.dataset.memoryEntry = "arrival";
+  view.element.dataset.memoryArrival = ""; view.element.inert = true;
+  entry.frame = requestAnimationFrame(() => {
+    if (musicShowMemoryEntry !== entry || entry.context !== v3RouteContext) return;
+    const image = view.element.querySelector(".synchronicity-show-artwork img");
+    const box = image?.getBoundingClientRect();
+    const duration = MUSIC_SHOW_MEMORY_TIMING.arrival;
+    if (entry.flight && box?.width > 0 && box.height > 0) {
+      const fit = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+      const target = { width: image.naturalWidth * fit, height: image.naturalHeight * fit };
+      target.left = box.left + (box.width - target.width) / 2; target.top = box.top + (box.height - target.height) / 2;
+      const source = entry.source, frames = [], photos = [];
+      // Precompute the crop opening with inverse image scale: no per-frame reads,
+      // regenerated geometry or stretched photograph, including portrait sources.
+      for (let i = 0; i <= 24; i++) {
+        const offset = i / 24, t = Math.min(1, offset / .92), ease = t * t * (3 - 2 * t);
+        const mix = (a, b) => a + (b - a) * ease;
+        const width = mix(source.width * 1.04, target.width), height = mix(source.height * 1.04, target.height);
+        const x = mix(source.left - source.width * .02, target.left), y = mix(source.top - source.height * .02, target.top);
+        const sx = width / source.width, sy = height / source.height;
+        const iw = mix(entry.drawn.width * 1.04, target.width), ih = mix(entry.drawn.height * 1.04, target.height);
+        frames.push({ offset, transform: `translate(${x - source.left}px, ${y - source.top}px) scale(${sx}, ${sy})` });
+        photos.push({ offset, transform: `translate(${(width - iw) / 2 / sx}px, ${(height - ih) / 2 / sy}px) scale(${iw / entry.drawn.width / sx}, ${ih / entry.drawn.height / sy})` });
+      }
+      entry.animations.push(entry.flight.animate(frames, { duration, fill: "both" }), entry.photo.animate(photos, { duration, fill: "both" }),
+        entry.flight.animate([{ opacity: 1 }, { opacity: 1, offset: .92 }, { opacity: 0 }], { duration, fill: "both" }));
+      entry.focal.cancel();
+    } else entry.flight?.remove();
+    const artwork = view.element.querySelector(".synchronicity-show-artwork");
+    entry.animations.push(artwork.animate([{ opacity: 0 }, { opacity: 0, offset: entry.flight?.isConnected ? .92 : .2 }, { opacity: 1 }], { duration, fill: "both" }));
+    entry.animations.push(view.element.animate(
+      [{ opacity: 0 }, { opacity: 0, offset: .44 }, { opacity: 1 }], { duration, easing: "ease-in-out", fill: "both" }));
+    const last = entry.animations[entry.animations.length - 1];
+    last.finished.then(() => { if (musicShowMemoryEntry === entry) finishMusicShowMemoryEntry(true); }).catch(() => {});
+  });
+}
+
+
 function selectMusicShowDetailHook(show, image = null, kind = "") {
-  if (!musicActivityPanel || !show) {
+  if (!musicActivityPanel || !show || musicShowMemoryEntry) {
     return;
   }
 
   const showId = getMusicShowIdValue(show);
   const showRoute = getMusicShowRouteUrl(show);
   if (!showRoute) return;
+  image?.closest(".synchronicity-memory")?.focus({ preventScroll: true });
   musicActivityPanel.dataset.selectedShowRoute = showRoute;
   musicShowSelectionPreview = image?.complete && image.naturalWidth > 0 ? { id: showId, image, kind: kind || image.parentElement?.dataset.imageKind || (image.src === show.capturedPoster ? "poster" : "photo"), at: performance.now() } : null;
-  navigateToRoute(showRoute, {
+  const navigate = () => navigateToRoute(showRoute, {
     historyState: {
       fromShowsArchive: true,
       returnUrl: routePaths.musicShows,
     },
   });
+  if (!startMusicShowMemoryEntry(show, image, navigate)) navigate();
 }
 
 function createMusicShowsFilterField(labelText, fieldName, options, activeValue) {
@@ -18645,19 +18792,16 @@ function initSynchronicityArchiveDrawer(viewport) {
     }
     playSelection(view);
   };
-  state.selectShow = show => {
-    if (!available() || !state.open || state.motion || state.selectionView || !getMusicShowRouteUrl(show)) return;
-    const session = synchronicityMemoriesSession;
-    const origin = document.activeElement;
+  state.selectShow = (show, origin = document.activeElement) => {
+    if (!available() || !state.open || state.motion || state.selectionView || musicShowMemoryEntry || !getMusicShowRouteUrl(show)) return;
+    origin?.focus({ preventScroll: true });
     state.scrollTop = content.scrollTop;
     if (origin && !origin.id) origin.id = "synchronicity-timeline-" + encodeURIComponent(getMusicShowIdValue(show));
     state.canonicalOrigin = { focus: origin?.id || "", selectedShow: "", fromTimeline: false };
-    const selection = session?.selectShow?.(show);
-    if (!selection) { state.canonicalOrigin = null; return; }
-    const view = { session, selection, origin, show: true, fade: null, animations: null, canonical: true, context: v3RouteContext, entry: v3RouteContext.entry };
-    state.selectionView = view;
-    viewport.dataset.archiveSelectedShow = "";
-    exchangeSelection(view);
+    // Fold the existing 320ms exchange into the shared image departure; do not
+    // mount a second selected panel or run another fade before route entry.
+    const image = origin?.querySelector(".synchronicity-timeline-thumb img");
+    selectMusicShowDetailHook(show, image, "poster");
   };
   // Reuse the same selected-show presentation when returning from a Set, without replaying S10.
   state.restoreSetReturn = ui => {
@@ -18813,7 +18957,8 @@ function createSynchronicityShowPanel(show, options) {
   const artwork = document.createElement("div"); artwork.className = "synchronicity-show-artwork"; artwork.textContent = "Image unavailable";
   const showImage = (image, kind) => {
     if (!current() || !image) return;
-    const preview = image.cloneNode(); preview.alt = (kind === "poster" ? "Show poster for " : "Concert photograph from ") + title.textContent;
+    const preview = image.cloneNode(); preview.style.removeProperty("visibility");
+    preview.alt = (kind === "poster" ? "Show poster for " : "Concert photograph from ") + title.textContent;
     preview.draggable = false; artwork.replaceChildren(preview); artwork.dataset.imageKind = kind;
   };
   showImage(options.image, options.kind);
@@ -18847,6 +18992,7 @@ function createSynchronicityShowPanel(show, options) {
 function clearCanonicalMusicShowDetail() {
   const session = canonicalMusicShowSession; canonicalMusicShowSession = null;
   if (!session) return;
+  if (musicShowMemoryEntry?.session === session) finishMusicShowMemoryEntry();
   session.view?.bill.dispose(); session.cancelImage?.(); session.observer?.disconnect();
   cancelAnimationFrame(session.frame); document.removeEventListener("visibilitychange", session.sync);
 }
@@ -19392,7 +19538,7 @@ function createSynchronicityTimeline(rows, allRows) {
           detail.append(unavailable);
         }
         entry.append(thumb, detail);
-        entry.addEventListener("click", () => synchronicityArchiveDrawer?.selectShow(show));
+        entry.addEventListener("click", event => synchronicityArchiveDrawer?.selectShow(show, event.currentTarget));
         row.append(entry);
         list.append(row);
       }
@@ -21109,6 +21255,7 @@ function renderMusicShowDetail(show) {
   const image = hint?.id === id && performance.now() - hint.at < 5000 ? hint.image : null;
   const view = createSynchronicityShowPanel(show, { canonical: true, isCurrent: current, image, kind: hint?.kind || "photo" }); session.view = view;
   showDetail.dataset.showId = id; showDetail.setAttribute("aria-labelledby", view.title.id); showDetail.replaceChildren(view.element);
+  prepareMusicShowMemoryArrival(session, view);
   const sync = () => {
     if (!current()) return;
     view.bill.sync();
@@ -21128,7 +21275,13 @@ function renderMusicShowDetail(show) {
     preview.decoding = "async"; preview.referrerPolicy = "strict-origin-when-cross-origin";
     preview.onerror = cancel; preview.onload = async () => {
       try { if (preview.decode) await preview.decode(); } catch { cancel(); return; }
-      if (!done && current() && preview.naturalWidth && preview.naturalHeight) { view.showImage(preview, "poster"); cancel(); }
+      if (!done && current() && preview.naturalWidth && preview.naturalHeight) {
+        // Preserve the selected photograph for the whole flight. Only decoded
+        // replacement artwork may take over once it has landed.
+        if (musicShowMemoryEntry?.session === session) musicShowMemoryEntry.replacement = { image: preview.cloneNode() };
+        else view.showImage(preview, "poster");
+        cancel();
+      }
     }; preview.src = poster;
   }
 }
