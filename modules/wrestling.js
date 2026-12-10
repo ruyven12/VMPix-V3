@@ -11552,10 +11552,10 @@ function syncHallOfChampionsProjectionGeometry(prototypeShell) {
       prototypeShell.style.setProperty("--hall-champions-mode-selector-top", `${pedestalRect.top + (pedestalRect.height * (292 / 520))}px`);
       prototypeShell.style.setProperty("--hall-champions-mode-selector-width", `${pedestalRect.width * (236 / 640)}px`);
       prototypeShell.style.setProperty("--hall-champions-mode-selector-height", `${pedestalRect.height * (112 / 520)}px`);
-      prototypeShell.style.setProperty("--hall-champions-mode-readout-left", pedestalRect.width * (58 / 640) + "px");
-      prototypeShell.style.setProperty("--hall-champions-mode-readout-top", pedestalRect.height * (22 / 520) + "px");
-      prototypeShell.style.setProperty("--hall-champions-mode-readout-width", pedestalRect.width * (120 / 640) + "px");
-      prototypeShell.style.setProperty("--hall-champions-mode-readout-height", pedestalRect.height * (88 / 520) + "px");
+      prototypeShell.style.setProperty("--hall-champions-mode-readout-left", pedestalRect.width * (44 / 640) + "px");
+      prototypeShell.style.setProperty("--hall-champions-mode-readout-top", pedestalRect.height * (20 / 520) + "px");
+      prototypeShell.style.setProperty("--hall-champions-mode-readout-width", pedestalRect.width * (148 / 640) + "px");
+      prototypeShell.style.setProperty("--hall-champions-mode-readout-height", pedestalRect.height * (92 / 520) + "px");
       prototypeShell.style.setProperty("--hall-champions-mode-arrow-side", pedestalRect.width * (8 / 640) + "px");
       prototypeShell.style.setProperty("--hall-champions-mode-arrow-top", pedestalRect.height * (30 / 520) + "px");
       prototypeShell.style.setProperty("--hall-champions-mode-arrow-width", pedestalRect.width * (44 / 640) + "px");
@@ -14702,40 +14702,63 @@ function renderWrestlingPersonDossierPrototypeEventArchiveViewer(archive, analyt
   const next = viewer.querySelector("[data-wrestling-person-dossier-prototype-event-archive-viewer-next]");
   const selectedIndex = state.selectedPhotoIndex;
   const thumbnailUrl = getWrestlingPersonMatchedPhotoUrl(photo);
+  // Grid thumbnails may be square crops. Only full-frame sizes can preview the viewer.
+  const previewUrl = getWrestlingPhotoField(photo, ["small_url", "smallUrl", "medium_url", "mediumUrl", "large_url", "largeUrl"]);
   const imageUrl = getWrestlingPersonDossierPrototypeEventArchiveHeroPhotoUrl(photo);
-  const immediateImageUrl = thumbnailUrl || imageUrl;
   const viewerImageRequestKey = state.viewerImageRequestKey + 1;
   const captionText = getWrestlingPersonDossierPrototypeEventArchivePhotoCaption(photo);
-  let detailImageReady = false;
+  const stage = image?.parentElement;
+  const loading = viewer.querySelector("[data-wrestling-person-dossier-prototype-event-archive-viewer-loading]");
+  let displayedImagePriority = 0;
+  const isCurrentImage = () => state.viewerImageRequestKey === viewerImageRequestKey &&
+    state.selectedPhotoIndex === selectedIndex && state.mode === "viewer" && state.isOpen &&
+    state.photoRenderItems[selectedIndex] === photo;
 
   state.viewerImageRequestKey = viewerImageRequestKey;
   syncWrestlingPersonEventArchivePhotoActions(viewer, photo, selectedIndex, viewerImageRequestKey);
   if (image) {
-    image.src = immediateImageUrl;
+    image.style.visibility = "hidden";
+    image.removeAttribute("src");
     image.alt = captionText || `${getWrestlingPersonDossierPrototypeSelectedPersonContext().displayName} event archive photo ${selectedIndex + 1}`;
+    stage?.setAttribute("aria-busy", "true");
+    if (loading) {
+      loading.textContent = "Loading photo…";
+      loading.hidden = false;
+    }
+    const showReadyImage = async (url, priority) => {
+      if (!url || !isCurrentImage()) return false;
+      const isReady = await loadWrestlingPersonDossierPrototypeEventArchiveHeroImage(url);
+      if (!isReady || !isCurrentImage()) return false;
+      if (priority < displayedImagePriority) return true;
+      displayedImagePriority = priority;
+      image.src = url;
+      image.style.visibility = "";
+      stage?.setAttribute("aria-busy", "false");
+      if (loading) loading.hidden = true;
+      return true;
+    };
+    const requests = [];
+    if (previewUrl) requests.push(showReadyImage(previewUrl, 1));
+    if (imageUrl && imageUrl !== previewUrl && imageUrl !== thumbnailUrl) {
+      requests.push(showReadyImage(imageUrl, 2));
+    }
     if (!getWrestlingText(photo.large_url || photo.largeUrl || photo.medium_url || photo.mediumUrl)) {
-      requestWrestlingPersonSelectedPhotoDetail(photo).then(async (detail) => {
-        if (detail && state.viewerImageRequestKey === viewerImageRequestKey && state.selectedPhotoIndex === selectedIndex && state.mode === "viewer" && state.isOpen && state.photoRenderItems[selectedIndex] === photo) {
+      requests.push(requestWrestlingPersonSelectedPhotoDetail(photo).then((detail) => {
+        if (!isCurrentImage()) return false;
+        if (detail) {
           syncWrestlingPersonEventArchivePhotoActions(viewer, photo, selectedIndex, viewerImageRequestKey, { ...photo, ...detail });
         }
-        const detailUrl = getWrestlingText(detail?.large_url || detail?.medium_url || detail?.small_url);
-        if (!detailUrl || state.viewerImageRequestKey !== viewerImageRequestKey || state.mode !== "viewer" || !state.isOpen) return;
-        const isReady = await loadWrestlingPersonDossierPrototypeEventArchiveHeroImage(detailUrl);
-        const currentPhotos = Array.isArray(state.photoRenderItems) ? state.photoRenderItems : [];
-        if (!isReady || state.viewerImageRequestKey !== viewerImageRequestKey || state.selectedPhotoIndex !== selectedIndex || state.mode !== "viewer" || !state.isOpen || currentPhotos[selectedIndex] !== photo) return;
-        detailImageReady = true;
-        image.src = detailUrl;
-      });
+        const detailUrl = getWrestlingPhotoField(detail, ["large_url", "largeUrl", "medium_url", "mediumUrl", "small_url", "smallUrl"]);
+        return showReadyImage(detailUrl, 3);
+      }));
     }
-    if (imageUrl && imageUrl !== immediateImageUrl) {
-      loadWrestlingPersonDossierPrototypeEventArchiveHeroImage(imageUrl).then((isReady) => {
-        const currentPhotos = Array.isArray(state.photoRenderItems) ? state.photoRenderItems : [];
-        if (!isReady || detailImageReady || state.viewerImageRequestKey !== viewerImageRequestKey || state.selectedPhotoIndex !== selectedIndex || state.mode !== "viewer" || !state.isOpen || currentPhotos[selectedIndex] !== photo) {
-          return;
-        }
-        image.src = imageUrl;
-      });
-    }
+    Promise.all(requests).then(async () => {
+      if (!isCurrentImage() || displayedImagePriority) return;
+      // Keep thumbnail-only/unavailable records usable, but never flash a crop before a full photo.
+      if (await showReadyImage(thumbnailUrl, 1) || !isCurrentImage()) return;
+      stage?.setAttribute("aria-busy", "false");
+      if (loading) loading.textContent = "Photo unavailable.";
+    });
   }
   if (caption) {
     caption.textContent = captionText;
@@ -15874,6 +15897,7 @@ function createWrestlingPersonDossierPrototypeHallPresentation() {
               <figure class="wrestling-person-dossier-prototype-event-archive__viewer-figure">
                 <div class="wrestling-person-dossier-prototype-event-archive__viewer-stage">
                   <img class="wrestling-person-dossier-prototype-event-archive__viewer-image" data-wrestling-person-dossier-prototype-event-archive-viewer-image alt="" decoding="async">
+                  <span class="wrestling-person-dossier-prototype-event-archive__viewer-loading" data-wrestling-person-dossier-prototype-event-archive-viewer-loading role="status" hidden>Loading photo…</span>
                 </div>
                 <figcaption class="wrestling-person-dossier-prototype-event-archive__viewer-caption" data-wrestling-person-dossier-prototype-event-archive-viewer-caption hidden></figcaption>
               </figure>
