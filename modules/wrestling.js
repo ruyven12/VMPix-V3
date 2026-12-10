@@ -11308,7 +11308,7 @@ function getWrestlingPeoplePrototypeShell(options = {}) {
         <rect x="8" y="0" width="0.75" height="520" fill="#ff7a3d" opacity="0.16" />
       </pattern>
       <clipPath id="hall-champions-hologram-plane-clip">
-        <path d="M254 130 L386 130 L380 170 L260 170 Z" />
+        <path d="M160 130 L480 130 L474 170 L166 170 Z" />
       </clipPath>
       <linearGradient id="hall-champions-crystal-core" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#ff8a36" stop-opacity="0.74" />
@@ -11326,10 +11326,10 @@ function getWrestlingPeoplePrototypeShell(options = {}) {
       </linearGradient>
     </defs>
     <g class="hall-of-champions-pedestal__hologram-plane">
-      <path d="M254 130 L386 130 L380 170 L260 170 Z" />
-      <path class="hall-of-champions-pedestal__hologram-plane-scan" d="M254 130 L386 130 L380 170 L260 170 Z" />
+      <path d="M160 130 L480 130 L474 170 L166 170 Z" />
+      <path class="hall-of-champions-pedestal__hologram-plane-scan" d="M160 130 L480 130 L474 170 L166 170 Z" />
       <g class="hall-of-champions-pedestal__hologram-console" clip-path="url(#hall-champions-hologram-plane-clip)">
-        <text class="hall-of-champions-pedestal__hologram-console-interact" x="320" y="153" textLength="114" lengthAdjust="spacingAndGlyphs">Click the Crystal</text>
+        <text class="hall-of-champions-pedestal__hologram-console-interact" x="320" y="153">Click the Crystal</text>
       </g>
     </g>
     <g class="hall-of-champions-pedestal__upper-console">
