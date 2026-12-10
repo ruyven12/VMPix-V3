@@ -30907,7 +30907,8 @@ button.hall-crusades-archive-crystal:focus-visible {
   justify-content: center;
   padding: 0 1px;
   font-family: "Audiowide", "Orbitron", "Rajdhani", "Segoe UI", Arial, sans-serif;
-  font-size: 11.5px;
+  /* Enlarge the readout while keeping long archive labels inside narrow pedestals. */
+  font-size: min(15.5px, calc(var(--hall-champions-letter-label-width) * 0.054));
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
