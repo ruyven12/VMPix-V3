@@ -14330,7 +14330,7 @@ button.wrestling-event-history-tagged-thumb {
   opacity: 0;
   transform: translateX(-50%) scale(0.16, 0.045);
   transform-origin: 50% 100%;
-  clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
+  clip-path: inset(0);
   background:
     repeating-linear-gradient(90deg, rgba(255, 112, 58, 0.08) 0 1px, transparent 1px 18px),
     linear-gradient(180deg, rgba(255, 92, 42, 0.16), rgba(96, 22, 10, 0.08));
