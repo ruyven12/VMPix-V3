@@ -14549,13 +14549,19 @@ button.wrestling-event-history-tagged-thumb {
 
 
 .hall-of-champions-workspace__records--portrait {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.34rem, 1.8vw, 0.62rem);
+  --hall-portrait-columns: 2;
+  --hall-portrait-gap: clamp(0.34rem, 1.8vw, 0.62rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--hall-portrait-gap);
   align-items: stretch;
   max-inline-size: min(100%, 58rem);
 }
 
 .hall-of-champions-workspace__portrait-card {
+  /* Keep full-row card widths while centering incomplete rows. */
+  flex: 0 0 calc((100% - (var(--hall-portrait-columns) - 1) * var(--hall-portrait-gap)) / var(--hall-portrait-columns));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-inline-size: 0;
@@ -14664,8 +14670,8 @@ button.wrestling-event-history-tagged-thumb {
 
 @media (min-width: 900px) {
   .hall-of-champions-workspace__records--portrait {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.66rem;
+    --hall-portrait-columns: 3;
+    --hall-portrait-gap: 0.66rem;
     max-inline-size: min(100%, 72rem);
   }
 
