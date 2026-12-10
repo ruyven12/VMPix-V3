@@ -400,7 +400,7 @@ const HALL_OF_CHAMPIONS_MODE_TRANSITION_MS = 210;
 const HALL_OF_CHAMPIONS_LOWER_SELECTOR_TRANSITION_MS = 210;
 const HALL_OF_CHAMPIONS_SELECTOR_DATA_LIMIT = 500;
 const HALL_OF_CHAMPIONS_SELECTOR_DATA_TIMEOUT_MS = 60000;
-const HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_KEY = "vmpix:hall-of-champions:people-archive:v1";
+const HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_KEY = "vmpix:hall-of-champions:people-archive:v2";
 const HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 let hallOfChampionsActivationTimer = 0;
 let hallOfChampionsCrystalRiseTimer = 0;
@@ -12108,6 +12108,11 @@ function getHallOfChampionsPeopleArchiveInitial(displayName) {
 }
 
 function getHallOfChampionsPeopleArchivePhotoCount(record) {
+  const status = getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase();
+  const source = getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase();
+  if (status === "unavailable" || source === "none") {
+    return null;
+  }
   const fields = ["photoCount", "photo_count", "photosCount", "photos_count", "totalPhotos", "total_photos", "imageCount", "image_count", "mediaCount", "media_count", "photos"];
   for (const field of fields) {
     const value = record?.[field];
@@ -12205,6 +12210,8 @@ function normalizeHallOfChampionsPeopleArchiveRecords(payloads) {
         category: getHallOfChampionsPeopleArchiveCategory(record),
         team: getHallOfChampionsPeopleArchiveTeam(record),
         photoCount: getHallOfChampionsPeopleArchivePhotoCount(record),
+        photo_count_status: getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase(),
+        photo_count_source: getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase(),
         portraitUrl: getHallOfChampionsPeopleArchivePortraitUrl(record),
       } : null;
     } catch (error) {
@@ -12227,7 +12234,6 @@ function normalizeHallOfChampionsPeopleArchiveCachedRecords(records) {
       const name = getWrestlingText(record?.name).replace(/\s+/g, " ").trim();
       const key = getWrestlingText(record?.key || record?.slug || record?.id || name || `cached-record-${index}`).trim().toLowerCase();
       const routeId = getHallOfChampionsPeopleArchiveRouteId(record);
-      const photoCount = Number.parseInt(record?.photoCount, 10);
       return key && name ? {
         key,
         routeId,
@@ -12236,7 +12242,9 @@ function normalizeHallOfChampionsPeopleArchiveCachedRecords(records) {
         aliases: getWrestlingPersonAliases(record),
         category: formatHallOfChampionsPeopleArchiveCategory(record?.category),
         team: normalizeHallOfChampionsPeopleArchiveDiscoveredTeam(record?.team),
-        photoCount: Number.isFinite(photoCount) && photoCount >= 0 ? photoCount : null,
+        photoCount: getHallOfChampionsPeopleArchivePhotoCount(record),
+        photo_count_status: getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase(),
+        photo_count_source: getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase(),
         portraitUrl: getHallOfChampionsPeopleArchiveUrlValue(record?.portraitUrl),
       } : null;
     } catch (error) {
@@ -12270,9 +12278,11 @@ function hydrateHallOfChampionsPeopleArchiveFromCache(prototypeShell) {
     return false;
   }
   try {
+    // Version 1 omitted availability flags and may contain unavailable zero placeholders.
+    storage.removeItem("vmpix:hall-of-champions:people-archive:v1");
     const cached = JSON.parse(storage.getItem(HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_KEY) || "null");
     const cachedAt = Number.parseInt(cached?.cachedAt, 10);
-    if (!cached || cached.version !== 1 || !Array.isArray(cached.records) || !Number.isFinite(cachedAt)) {
+    if (!cached || cached.version !== 2 || !Array.isArray(cached.records) || !Number.isFinite(cachedAt)) {
       return false;
     }
     if (Date.now() - cachedAt > HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_MAX_AGE_MS) {
@@ -12302,7 +12312,7 @@ function writeHallOfChampionsPeopleArchiveCache(records) {
   }
   try {
     storage.setItem(HALL_OF_CHAMPIONS_PEOPLE_ARCHIVE_CACHE_KEY, JSON.stringify({
-      version: 1,
+      version: 2,
       cachedAt: Date.now(),
       records: records.map((record) => ({
         key: record.key,
@@ -12313,6 +12323,8 @@ function writeHallOfChampionsPeopleArchiveCache(records) {
         category: record.category,
         team: record.team,
         photoCount: record.photoCount,
+        photo_count_status: record.photo_count_status,
+        photo_count_source: record.photo_count_source,
         portraitUrl: record.portraitUrl,
       })),
     }));
@@ -12497,7 +12509,7 @@ function getHallOfChampionsActiveWorkspaceMatches(modeName) {
 }
 
 function formatHallOfChampionsArchiveRecordPhotoCount(photoCount) {
-  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()} Photos` : "";
+  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()} Photos` : "—";
 }
 
 function captureHallOfChampionsReturn(prototypeShell, personRouteUrl = null) {
