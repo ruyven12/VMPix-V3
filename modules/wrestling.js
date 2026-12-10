@@ -12107,24 +12107,37 @@ function getHallOfChampionsPeopleArchiveInitial(displayName) {
   return match ? match[0].toUpperCase() : "";
 }
 
-function getHallOfChampionsPeopleArchivePhotoCount(record) {
+function getWrestlingPersonPhotoCountState(record) {
   const status = getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase();
   const source = getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase();
-  if (status === "unavailable" || source === "none") {
-    return null;
+  const numeric = (value) => {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean" || Array.isArray(value)) return null;
+    if (typeof value === "string" && !value.trim()) return null;
+    const count = Number(typeof value === "string" ? value.replace(/,/g, "").trim() : value);
+    return Number.isSafeInteger(count) && count >= 0 ? count : null;
+  };
+  const unavailable = { photoCount: null, photoCountPartial: false };
+  const known = numeric(record?.photo_count_known);
+  const complete = ["complete", "verified"].includes(status) && record?.photo_count_complete !== false && source !== "none";
+  if (!complete && record?.photo_count_known_status === "partial") {
+    return known > 0 ? { photoCount: known, photoCountPartial: true } : unavailable;
   }
+  // The directory cache retains the presentation state, not a fabricated complete total.
+  if (!complete && record?.photoCountPartial === true) {
+    const count = numeric(record.photoCount);
+    return count > 0 ? { photoCount: count, photoCountPartial: true } : unavailable;
+  }
+  if (["unavailable", "partial", "failed", "stale"].includes(status) || source === "none" || record?.photo_count_complete === false) return unavailable;
   const fields = ["photoCount", "photo_count", "photosCount", "photos_count", "totalPhotos", "total_photos", "imageCount", "image_count", "mediaCount", "media_count", "photos"];
   for (const field of fields) {
-    const value = record?.[field];
-    if (Array.isArray(value)) {
-      return value.length;
-    }
-    const count = Number.parseInt(value, 10);
-    if (Number.isFinite(count) && count >= 0) {
-      return count;
-    }
+    const count = numeric(record?.[field]);
+    if (count !== null && (count > 0 || complete)) return { photoCount: count, photoCountPartial: false };
   }
-  return null;
+  return unavailable;
+}
+
+function getHallOfChampionsPeopleArchivePhotoCount(record) {
+  return getWrestlingPersonPhotoCountState(record).photoCount;
 }
 
 function normalizeHallOfChampionsPeopleArchiveDiscoveredTeam(value) {
@@ -12209,7 +12222,7 @@ function normalizeHallOfChampionsPeopleArchiveRecords(payloads) {
         aliases: getWrestlingPersonAliases(record),
         category: getHallOfChampionsPeopleArchiveCategory(record),
         team: getHallOfChampionsPeopleArchiveTeam(record),
-        photoCount: getHallOfChampionsPeopleArchivePhotoCount(record),
+        ...getWrestlingPersonPhotoCountState(record),
         photo_count_status: getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase(),
         photo_count_source: getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase(),
         portraitUrl: getHallOfChampionsPeopleArchivePortraitUrl(record),
@@ -12242,7 +12255,7 @@ function normalizeHallOfChampionsPeopleArchiveCachedRecords(records) {
         aliases: getWrestlingPersonAliases(record),
         category: formatHallOfChampionsPeopleArchiveCategory(record?.category),
         team: normalizeHallOfChampionsPeopleArchiveDiscoveredTeam(record?.team),
-        photoCount: getHallOfChampionsPeopleArchivePhotoCount(record),
+        ...getWrestlingPersonPhotoCountState(record),
         photo_count_status: getWrestlingText(record?.photo_count_status || record?.photoCountStatus).trim().toLowerCase(),
         photo_count_source: getWrestlingText(record?.photo_count_source || record?.photoCountSource).trim().toLowerCase(),
         portraitUrl: getHallOfChampionsPeopleArchiveUrlValue(record?.portraitUrl),
@@ -12323,6 +12336,7 @@ function writeHallOfChampionsPeopleArchiveCache(records) {
         category: record.category,
         team: record.team,
         photoCount: record.photoCount,
+        photoCountPartial: record.photoCountPartial === true,
         photo_count_status: record.photo_count_status,
         photo_count_source: record.photo_count_source,
         portraitUrl: record.portraitUrl,
@@ -12508,8 +12522,8 @@ function getHallOfChampionsActiveWorkspaceMatches(modeName) {
   return [];
 }
 
-function formatHallOfChampionsArchiveRecordPhotoCount(photoCount) {
-  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()} Photos` : "—";
+function formatHallOfChampionsArchiveRecordPhotoCount(photoCount, partial = false) {
+  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()}${partial ? "+" : ""} Photos` : "—";
 }
 
 function captureHallOfChampionsReturn(prototypeShell, personRouteUrl = null) {
@@ -12601,7 +12615,7 @@ function appendHallOfChampionsArchiveRecord(list, record) {
       category.hidden = true;
     }
     photos.className = "hall-of-champions-workspace__record-photos";
-    const photoText = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount);
+    const photoText = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount, record?.photoCountPartial);
     photos.textContent = photoText;
     if (!photos.textContent) {
       photos.hidden = true;
@@ -12651,7 +12665,7 @@ function appendHallOfChampionsPortraitArchiveCard(list, record) {
       category.hidden = true;
     }
     photos.className = "hall-of-champions-workspace__portrait-photos";
-    photos.textContent = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount);
+    photos.textContent = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount, record?.photoCountPartial);
     if (!photos.textContent) {
       photos.hidden = true;
     }
@@ -13160,12 +13174,8 @@ function getWrestlingPersonDossierPrototypeCount(record, fields) {
 }
 
 function getWrestlingPersonDossierPrototypePhotoCount(record) {
-  const status = getWrestlingPersonDossierPrototypeText(record?.photo_count_status || record?.photoCountStatus).toLowerCase();
-  const source = getWrestlingPersonDossierPrototypeText(record?.photo_count_source || record?.photoCountSource).toLowerCase();
-  if (status === "unavailable" || source === "none") {
-    return "—";
-  }
-  return getWrestlingPersonDossierPrototypeCount(record, ["photo_count", "photoCount", "photos_count"]);
+  const state = getWrestlingPersonPhotoCountState(record);
+  return state.photoCount === null ? "—" : `${new Intl.NumberFormat("en-US").format(state.photoCount)}${state.photoCountPartial ? "+" : ""}`;
 }
 
 function getWrestlingPersonDossierPrototypeArchiveStatus(record) {
@@ -16774,7 +16784,7 @@ function getWrestlingPersonDetailFacts(person) {
     ["Teams / Associations", teamAssociationValue],
     ["Events", getWrestlingPeopleCountValue(person.eventCount, person.events, person.event_count, person.show_count)],
     ["Matches", getWrestlingPeopleCountValue(person.matchCount, person.matches, person.match_count)],
-    ["Photos", getWrestlingPeopleCountValue(person.photoCount, person.photos, person.photo_count)],
+    ["Photos", getWrestlingPersonDossierPrototypePhotoCount(person)],
   ]
     .map(([label, value]) => createWrestlingPersonMeta(label, value))
     .filter(Boolean);
