@@ -11329,7 +11329,7 @@ function getWrestlingPeoplePrototypeShell(options = {}) {
       <path d="M254 130 L386 130 L380 170 L260 170 Z" />
       <path class="hall-of-champions-pedestal__hologram-plane-scan" d="M254 130 L386 130 L380 170 L260 170 Z" />
       <g class="hall-of-champions-pedestal__hologram-console" clip-path="url(#hall-champions-hologram-plane-clip)">
-        <text class="hall-of-champions-pedestal__hologram-console-interact" x="320" y="153" textLength="114" lengthAdjust="spacingAndGlyphs">Interact</text>
+        <text class="hall-of-champions-pedestal__hologram-console-interact" x="320" y="153" textLength="114" lengthAdjust="spacingAndGlyphs">Click the Crystal</text>
       </g>
     </g>
     <g class="hall-of-champions-pedestal__upper-console">
