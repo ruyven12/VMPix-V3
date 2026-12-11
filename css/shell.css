@@ -15093,6 +15093,16 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
   text-align: start;
 }
 
+/* Daïion owns the visible environment; suspend only concealed donor animations. */
+.site-shell[data-portfolio-gateway-world="battleground"].has-entered-hub :is(.home-frame, .home-frame *),
+.site-shell[data-portfolio-gateway-world="battleground"].has-entered-hub :is(.home-frame, .home-frame *)::before,
+.site-shell[data-portfolio-gateway-world="battleground"].has-entered-hub :is(.home-frame, .home-frame *)::after,
+.site-shell[data-portfolio-gateway-world="battleground"].is-portfolio-world-arrived:not([data-daiion-world-exchange]) .portfolio-beacon,
+.site-shell[data-portfolio-gateway-world="battleground"].is-portfolio-world-arrived:not([data-daiion-world-exchange]) .portfolio-beacon::before,
+.site-shell[data-portfolio-gateway-world="battleground"].is-portfolio-world-arrived:not([data-daiion-world-exchange]) .portfolio-beacon::after {
+  animation-play-state: paused !important;
+}
+
 /* Trajectory T1: Shell-owned projection, bounded above the existing Engine. */
 .trajectory-overlay[hidden] { display: none; }
 .trajectory-overlay {

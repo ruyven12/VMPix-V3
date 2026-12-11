@@ -571,6 +571,7 @@ function clearPortfolioGatewayState({ transitionAlreadyCancelled = false } = {})
     return false;
   }
 
+  const wasDaiion = shell.dataset.portfolioGatewayWorld === "battleground";
   if (!transitionAlreadyCancelled) cancelDaiionGatewayTransition();
   cancelDaiionSelectorMorph();
   setDaiionInformationContext();
@@ -587,6 +588,7 @@ function clearPortfolioGatewayState({ transitionAlreadyCancelled = false } = {})
   shell.dataset.portfolioGatewayRoute = "";
   shell.dataset.portfolioGatewayState = "idle";
   clearPortfolioGatewayWorldBackground();
+  if (wasDaiion) syncAmbientMotion();
   return wasActive;
 }
 
@@ -2231,6 +2233,7 @@ function releaseDaiionGatewayPassage(entry) {
   }
   if (entry) { entry.layer = null; entry.blendStyles = null; entry.revealStyles = null; entry.revealWrapper = null; }
   if (shell) { delete shell.dataset.daiionEntryStage; delete shell.dataset.daiionWorldExchange; }
+  if (entry?.worldName === "battleground") syncAmbientMotion();
 }
 
 function resolveMusicTransportArrival(entry) {
@@ -5777,7 +5780,9 @@ function syncAmbientMotion() {
     return;
   }
 
-  if (reducedMotion.matches) {
+  const concealedByDaiion = shell?.dataset.portfolioGatewayWorld === "battleground"
+    && shell.classList.contains("is-portfolio-world-arrived") && !shell.hasAttribute("data-daiion-world-exchange");
+  if (reducedMotion.matches || concealedByDaiion) {
     fireVideo.pause();
     return;
   }
@@ -7049,9 +7054,11 @@ function isDaiionTelemetryCurrent(context) {
 }
 
 function paintDaiionTelemetryCounts(context, progress = 1) {
-  context.surface.querySelectorAll("[data-daiion-telemetry-value]").forEach((element) => {
+  context.telemetryNodes ||= [...context.surface.querySelectorAll("[data-daiion-telemetry-value]")];
+  context.telemetryNodes.forEach((element) => {
     const total = context.telemetryValues[element.dataset.daiionTelemetryValue];
-    element.textContent = total === null ? "—" : Math.round(total * progress).toLocaleString("en-US");
+    const text = total === null ? "—" : Math.round(total * progress).toLocaleString("en-US");
+    if (element.textContent !== text) element.textContent = text;
   });
 }
 
@@ -7106,19 +7113,15 @@ function renderDaiionTelemetry(context, payloads) {
 }
 
 function requestDaiionTelemetry(context) {
-  // One request group per active context; retap/departure aborts the group.
   if (context.telemetryRequest) return context.telemetryRequest.promise;
   const controller = new AbortController();
-  const request = { controller, timeout: setTimeout(() => controller.abort(), RING_ARCHIVE_STATS_TIMEOUT_MS), promise: null };
+  const request = { controller, promise: null };
   context.telemetryRequest = request;
-  request.promise = Promise.allSettled(["shows", "people", "venues"].map(async (kind) => {
-    const response = await fetch(new URL(`/api/wrestling/${kind}/stats`, RING_ARCHIVE_STATS_API_BASE_URL).href, { cache: "no-store", signal: controller.signal });
-    if (!response.ok) throw new Error("Archive telemetry unavailable");
-    const payload = await response.json();
-    if (payload?.ok !== true) throw new Error("Archive telemetry unavailable");
-    return payload;
-  })).then((results) => renderDaiionTelemetry(context, results.map((result) => result.status === "fulfilled" ? result.value : null)))
-    .finally(() => { clearTimeout(request.timeout); if (context.telemetryRequest === request) context.telemetryRequest = null; });
+  request.promise = Promise.allSettled(Object.values(daiionArchiveStatsEndpoints).map(endpoint =>
+    fetchDaiionArchiveStats(endpoint, { signal: controller.signal })
+  )).then(results => {
+    if (!controller.signal.aborted) renderDaiionTelemetry(context, results.map(result => result.status === "fulfilled" ? result.value : null));
+  }).finally(() => { if (context.telemetryRequest === request) context.telemetryRequest = null; });
   return request.promise;
 }
 
@@ -7164,7 +7167,6 @@ function cancelDaiionLoreContext(hide = true) {
   }
   if (!hide) return;
   context?.telemetryRequest?.controller.abort();
-  clearTimeout(context?.telemetryRequest?.timeout);
   daiionLoreContext = null;
   const surface = context?.surface || portfolioWorldGateway?.querySelector(".daiion-lore");
   if (!surface) return;
@@ -7965,6 +7967,7 @@ function prepareDaiionLandingReveal() {
     applyPortfolioGatewayWorldBackground("battleground");
     cancelDaiionLandingArtwork();
     shell.classList.add("is-portfolio-world-arrived");
+    syncAmbientMotion();
     if (typeof initDaiionArchiveStatsPanel === "function") {
       initDaiionArchiveStatsPanel({ animationStartedAt: performance.now() });
     }

@@ -2468,6 +2468,10 @@ const daiionArchiveRouteTargets = {
 };
 const daiionDestinationTargets = new Set(Object.keys(daiionArchiveFocusBriefings));
 let daiionArchiveStatsRequestId = 0;
+let daiionArchiveStatsController = null;
+const daiionArchiveStatsCache = new Map();
+const DAIION_STATS_CACHE_MS = 60000;
+const DAIION_STATS_TIMEOUT_MS = 8000;
 let daiionDestinationSelectedTarget = null;
 let daiionCrusadesConvergenceInProgress = false;
 // The approved Crusades timeline also carries the two existing sibling destinations.
@@ -3141,6 +3145,8 @@ function getDaiionArchiveDecodeFrames(finalValue) {
 let daiionArchivePresentationGeneration = 0;
 const daiionArchivePresentationTimers = new Set();
 function resetDaiionArchivePresentation() {
+  daiionArchiveStatsController?.abort();
+  daiionArchiveStatsController = null;
   daiionArchivePresentationGeneration += 1;
   daiionArchiveStatsRequestId += 1;
   daiionArchivePresentationTimers.forEach((timer) => window.clearTimeout(timer));
@@ -3194,7 +3200,8 @@ function resolveDaiionArchiveStatsValues(valueNodes, mappedStats, animationStart
     return Number.isFinite(value) ? formatDaiionArchiveStat(value) : "N/A";
   });
 
-  if (v3RouteContext.skipEntryAnimation) {
+  // Retained legacy rows are hidden; keep their values without scheduling decode frames.
+  if (v3RouteContext.skipEntryAnimation || valueNodes.every(node => node.closest("[hidden], [inert]"))) {
     valueNodes.forEach((node,index)=>{node.textContent=finalValues[index];node.classList.add('is-locked');node.classList.remove('is-locking');});
     return;
   }
@@ -3211,12 +3218,49 @@ function resolveDaiionArchiveStatsValues(valueNodes, mappedStats, animationStart
   }, remainingDelay);
 }
 
-async function fetchDaiionArchiveStats(endpoint) {
-  const response = await fetch(endpoint, { cache: "no-store" });
-  if (!response.ok) {
-    return null;
+function fetchDaiionArchiveStats(endpoint, { signal } = {}) {
+  if (signal?.aborted) return Promise.reject(new DOMException("Statistics cancelled", "AbortError"));
+  let entry = daiionArchiveStatsCache.get(endpoint);
+  if (entry?.value && entry.expiresAt > Date.now()) return Promise.resolve(entry.value);
+  if (!entry?.promise) {
+    const controller = new AbortController();
+    entry = { controller, consumers: new Set(), value: null, expiresAt: 0, promise: null };
+    daiionArchiveStatsCache.set(endpoint, entry);
+    const timeout = setTimeout(() => controller.abort(), DAIION_STATS_TIMEOUT_MS);
+    entry.promise = (async () => {
+      const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Archive statistics unavailable");
+      const payload = await response.json();
+      if (payload?.ok !== true) throw new Error("Archive statistics unavailable");
+      if (!controller.signal.aborted && daiionArchiveStatsCache.get(endpoint) === entry) {
+        entry.value = payload;
+        entry.expiresAt = Date.now() + DAIION_STATS_CACHE_MS;
+      }
+      return payload;
+    })().catch(error => {
+      if (daiionArchiveStatsCache.get(endpoint) === entry) daiionArchiveStatsCache.delete(endpoint);
+      throw error;
+    }).finally(() => { clearTimeout(timeout); entry.promise = null; });
   }
-  return response.json();
+  // Each caller owns its cancellation; closing Planet Stats must not abort landing's request.
+  return new Promise((resolve, reject) => {
+    const consumer = {};
+    entry.consumers.add(consumer);
+    const release = () => {
+      signal?.removeEventListener("abort", abort);
+      entry.consumers.delete(consumer);
+    };
+    const abort = () => {
+      release();
+      reject(new DOMException("Statistics cancelled", "AbortError"));
+      if (!entry.consumers.size && entry.promise) {
+        if (daiionArchiveStatsCache.get(endpoint) === entry) daiionArchiveStatsCache.delete(endpoint);
+        entry.controller.abort();
+      }
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    entry.promise.then(value => { release(); resolve(value); }, error => { release(); reject(error); });
+  });
 }
 
 async function initDaiionArchiveStatsPanel(options = {}) {
@@ -3231,15 +3275,17 @@ async function initDaiionArchiveStatsPanel(options = {}) {
 
   resetDaiionArchivePresentation();
   const requestId = ++daiionArchiveStatsRequestId;
+  const controller = new AbortController();
+  daiionArchiveStatsController = controller;
   const animationStartedAt = Number.isFinite(options.animationStartedAt)
     ? options.animationStartedAt
     : (typeof performance !== "undefined" ? performance.now() : Date.now());
 
   try {
     const [showsResult, peopleResult, venuesResult] = await Promise.allSettled([
-      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.shows),
-      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.people),
-      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.venues),
+      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.shows, { signal: controller.signal }),
+      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.people, { signal: controller.signal }),
+      fetchDaiionArchiveStats(daiionArchiveStatsEndpoints.venues, { signal: controller.signal }),
     ]);
     if (requestId !== daiionArchiveStatsRequestId || !isDaiionArchiveLandingPath()) {
       return;
@@ -3271,6 +3317,8 @@ async function initDaiionArchiveStatsPanel(options = {}) {
     daiionArchiveCombatantsTotal = null;
     resolveDaiionArchiveStatsValues(valueNodes, {}, animationStartedAt);
     syncDaiionDestinationSelection();
+  } finally {
+    if (daiionArchiveStatsController === controller) daiionArchiveStatsController = null;
   }
 }
 
