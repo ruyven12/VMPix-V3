@@ -2,7 +2,7 @@
 
 ## Authority and status dimensions
 
-Classification: **CURRENT / SPECIALIZED** readiness reference under [PROJECT_RULES.md](PROJECT_RULES.md). Wrestling entries reflect PASS 6 source inspection, synchronized in PASS 7 (2026-09-10). Portfolio is updated by explicit PASS 109AF page-level approval (2026-10-11); other module entries remain retained snapshots needing current verification. Source presence does not establish runtime/browser success, physical-device QA, or human creative signoff; those are separate evidence stages.
+Classification: **CURRENT / SPECIALIZED** readiness reference under [PROJECT_RULES.md](PROJECT_RULES.md). Wrestling entries reflect PASS 6 source inspection, synchronized in PASS 7 (2026-09-10). Portfolio is updated by explicit PASS 109AF page-level approval (2026-10-11). The DA6 Daïion landing-only record below (2026-12-11) adds current browser evidence; other module entries remain retained snapshots needing current verification. Source presence does not establish runtime/browser success, physical-device QA, or human creative signoff; those are separate evidence stages.
 
 Keep implementation readiness, route handling, creative canon/protection, and QA/signoff separate. "active" here is not World Bible's in-world ACTIVE label or a signed-off experience. World Bible records Home and Interactive Portfolio as protected and focuses current creative work on The Story, The Trajectory, and The Comms. Portfolio is the first completed Experience Build page: **COMPLETE — PAGE-LEVEL SIGNOFF**, Shared V3 Shell-owned. Its current approved design is recorded in [Protected Decisions](V3_PROTECTED_DECISIONS.md#portfolio-experience-build); this approval does not complete other modules, the V3 release or end-to-end transition performance. Current scheduling is recorded in [Current State](CURRENT_STATE.md); Wrestling source status is detailed below.
 
@@ -35,6 +35,15 @@ This document tracks current V3 module readiness. It is documentation only and d
 | About | placeholder | Shell view exists from navigation and direct route. | none | Needs mobile readability and webview QA. | Routed at `/about`. | Finalize V3 content treatment. |
 | Contact | placeholder | Shell view exists from navigation and direct route. | none | Needs form/control QA if interactive fields are added. | Routed at `/contact`. | Define contact behavior without backend assumptions. |
 | Admin Shell | future | Static/prototype area exists under `admin/index.html`; protected V3 admin shell is not active. | none | Needs future operational mobile/tablet/desktop planning. | `/admin` is documented as a future protected route; current shell navigation uses `./admin/index.html`. | Build only after shell, routing, viewport, and public module rules are stable and explicit approval is given. |
+
+## Daïion Landing — DA6 Current Status
+
+**`/wrestling`: GO — ready for human signoff; PASS — HUMAN VISUAL REVIEW REQUIRED.** This landing-only update supersedes the PASS 6 runtime-coverage gaps below for this scope, without marking the Wrestling module or child pages complete.
+
+- [Current State — DA6](CURRENT_STATE.md#daiion-da6) owns the evidence: reused DA2–DA5 readiness, recovery, accessibility, cancellation and performance checks; fresh live-data entry/return/history/cache checks at 412×915 with representative 360×800 and 1920×1080 coverage.
+- No new in-scope blocking defect reproduced. Application code unchanged in DA6. Human page-level approval and physical-device, Safari and social-webview acceptance remain pending; shared transition-performance limitations stay open.
+- Lore, Origins content updates, Archive Progress and retention of the approved atmosphere are accepted non-blocking deferrals, recorded with [protected Daïion decisions](V3_PROTECTED_DECISIONS.md#daiion-da2-da6).
+- All other Hall/detail readiness entries below retain their historical evidence dates; immediate arrival/return checks do not constitute a fresh child-page audit.
 
 ## Wrestling Surface Readiness — PASS 6 Source-Verified
 

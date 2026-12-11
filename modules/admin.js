@@ -472,12 +472,12 @@
   }
   function displayCalendarStatus(data) {
     if (!data || ["integration_enabled", "public_enabled", "configured", "authorized"].some(key => typeof data[key] !== "boolean")) return false;
-    calendarConfiguration = data.integration_enabled && data.configured && !data.public_enabled;
+    calendarConfiguration = data.integration_enabled && data.configured;
     calendarStatus.textContent = !data.integration_enabled ? "Calendar integration is disabled." :
       !data.configured ? "Calendar setup is incomplete. Connection is unavailable." :
       data.authorized ? "Todoist connected." : "Todoist is not connected. Authorization is required.";
     if (data.public_enabled) {
-      calendarStatus.textContent += " Public visibility is enabled. Review configuration before connecting.";
+      calendarStatus.textContent += " Public visibility is enabled.";
     } else calendarStatus.textContent += " Public visibility is disabled.";
     return true;
   }

@@ -5,8 +5,8 @@
 - Project: Website-V3 / VMPix-V3
 - Purpose: Current project-state snapshot
 - Status: Active / frequently updated
-- Last reviewed: 2026-10-11 — PASS 109AF Portfolio documentation/signoff only; other area snapshots retain their original evidence dates.
-- Basis: PASS 5 direction and PASS 6–7 implementation snapshots; PASS 26 workflow verification and PASS 10–25/follow-up reports remain the basis for unchanged areas. Portfolio uses the supplied PASS 109V–109AE QA/correction reports and explicit PASS 109AF page-level approval. No application re-audit, browser/E2E rerun or physical-device validation was performed in PASS 109AF.
+- Last reviewed: 2026-12-11 — DA6 Daïion landing verification/documentation only; untouched area snapshots retain their original evidence dates.
+- Basis: PASS 5 direction and PASS 6–7 implementation snapshots; PASS 26 workflow verification and PASS 10–25/follow-up reports remain the basis for unchanged areas. Portfolio uses the supplied PASS 109V–109AE QA/correction reports and explicit PASS 109AF page-level approval. No application re-audit, browser/E2E rerun or physical-device validation was performed in PASS 109AF. DA6 adds focused Daïion browser verification and reuses DA2–DA5 evidence below; it does not change application code or confer human signoff.
 
 Read [AGENTS.md](../AGENTS.md) first. This file records **state, not permanent law**; engineering, workflow, and creative authority remain in the governing documents.
 
@@ -42,6 +42,8 @@ Canonical protection details: [Project Rules](PROJECT_RULES.md), [Home Story / E
 Portfolio page-level completion does not mark the full V3 release complete or change any other module's status. The [Portfolio QA record](#portfolio-page-level-signoff) and [open Shell backlog](#shared-shell-transition-qa-backlog) define the acceptance boundary.
 
 ## 5. Wrestling Implementation Snapshot and Later Milestones
+
+**Current landing milestone:** [DA6 verification](#daiion-da6) records `/wrestling` as technically ready for human signoff. It supersedes historical runtime-coverage gaps for the landing only; the retained Hall/detail snapshots below are not a current completeness audit.
 
 The table and source details below retain the PASS 6–7 snapshot, not a fresh completeness audit. Later pass reports supersede its match-failure recommendation: PASS 12 completed explicit match loading/unavailable/error handling; PASS 17 fixed missing-venue substitution. PASS 19–24/follow-up delivered scoped multi-agent Hall refinements with browser QA and review, while physical/creative acceptance remains separate. See §§8 and 11 for workflow evidence. No broad application audit is claimed here.
 
@@ -131,6 +133,39 @@ Recorded page checks passed:
 Recorded viewport coverage: portrait **360×800 / 412×915**; landscape **800×360 / 915×412 / 844×390 / 932×430**; desktop **1280×720 / 1440×900 / 1920×1080**. Browser-emulated mobile coverage is not Samsung S25 Ultra hardware acceptance. Desktop headed Chrome and headless comparison evidence likewise does not establish all GPU/browser combinations.
 
 The approved design/timing record lives only in [Protected Decisions](V3_PROTECTED_DECISIONS.md#portfolio-experience-build); destination/classification/traversal mappings live only in the [Route Manifest](V3_ROUTE_MANIFEST.md#portfolio-destination-mapping). Other modules' retained QA/status entries above are unchanged.
+
+<a id="daiion-da6"></a>
+
+### Daïion landing verification — DA6
+
+**2026-12-11: GO — ready for human signoff.** Scope: Shell-owned `/wrestling` and its immediate Hall departure/return paths. Technical result: **PASS — HUMAN VISUAL REVIEW REQUIRED**. No new in-scope blocking defect was reproduced. This is not owner page-level approval, physical-device acceptance or full V3 release/deployment signoff.
+
+**Build and method:** local checkout `60fb5a7`, application source clean at the start of DA6; documentation-only changes in this pass. Existing Playwright/Chrome tooling and static server, with live Wrestling API responses for fresh checks. Primary 412×915; representative 360×800 and 1920×1080. No new test infrastructure, exhaustive suite or profiling cycle.
+
+| Area | Evidence and result |
+| --- | --- |
+| Cold/warm/direct entry and refresh | DA2/DA3/DA5 passing readiness and re-entry results reused, including hard refresh. Fresh DA6 direct entry at all three sizes, repeat Hall returns and primary refresh passed. |
+| Artwork readiness / recovery | Reused DA2/DA3/DA5: `battleground-main.png` load/decode before reveal; cached readiness, normal preparation behind the boot mask, 10-second bounded failure, failure-only message/Retry, delayed loading and navigation cancellation passed. These failure cases were not rerun in DA6. |
+| Portfolio arrival / landing Back | DA3/DA5 passing Portfolio arrival, cancellation, readiness and return evidence reused. Engine Back from the landing retains `/portfolio`; shared browser history contracts remain protected. |
+| Hall entries and returns | Fresh DA6: Shows, People and Venues at 412×915; Shows at 360×800 with reduced motion; Venues at 1920×1080 with normal motion. Correct destination/background, one Shell history increment per entry, visible Engine Bar, cleared portal state and non-inert destination passed. Engine returns passed; primary Venues browser Back/Forward/Back passed. Child-detail and cross-Hall matrices were not repeated. |
+| Atmosphere lifecycle | DA5 hidden-animation/media cleanup evidence reused. Fresh Hall arrivals had no running Daïion ember/glow/gust animations; landing returns completed. Approved visible atmosphere remains unchanged. |
+| Statistics | DA5 sharing, independent cancellation, expiry, timeout, partial/unavailable/confirmed-zero checks reused. Fresh DA6 live Shows/People/Venues statistics returned HTTP 200; opening Planet Stats reused all three cached responses without new statistics requests. Observed live values: 19,279 photos, 49 shows, 379 matches, 306 people, 9 venues; this is an observation, not an aggregation audit. |
+| Accessibility / responsive layout | DA3/DA5 keyboard, focus, reduced-motion and layout results reused. Fresh accessible H1 `Planet Daïion — The Wrestling Archive` and zero horizontal overflow at all three sizes; representative landing/Hall screenshots reviewed. Fresh reduced-motion journey at 360×800 passed. Broader child-page accessibility and physical safe areas are outside this signoff. |
+| Runtime / services | No application page errors in fresh journeys. Observed statistics and archive API responses succeeded. Aborted `background-fire.mp4` requests coincided with navigation/media pause; no new failure state resulted. External-service failure handling relies on prior scoped DA5 fixtures, not a new live outage test. |
+
+**Retained DA5 performance evidence — not rerun in DA6.** Controlled Chrome 159, 4× CPU throttling, local frontend and fixed statistics fixtures. Cells show p95 / largest frame interval in milliseconds, before → after DA5.
+
+| Viewport | Settled landing | Portfolio → Daïion |
+| --- | --- | --- |
+| 360×800 | 66.9 / 133.5 → 50.1 / 66.7 | 100.2 / 383.7 → 50.1 / 300.4 |
+| 412×915 | 66.8 / 83.4 → 50.1 / 50.1 | 83.4 / 367.0 → 50.1 / 300.2 |
+| 1920×1080 | 50.2 / 83.4 → 50.1 / 66.8 | 67.0 / 367.0 → 50.1 / 283.8 |
+
+DA5 reduced duplicate statistics calls from six to three and removed hidden rendering work without reducing the approved atmosphere. Residual arrival maxima of approximately 284–300ms remain above the owner-supplied DA1 234ms maximum; the exact DA1 environment was not reproduced. The [shared Shell performance backlog](#shared-shell-transition-qa-backlog), including cold formation, covered handoff and the previously reported physical-device landing nudge, remains open and is not waived by this recommendation.
+
+**Accepted non-blocking deferrals:** Lore awaits owner-written content; Origins retains its current presentation with content updates later; Archive Progress is future work following Zhento's statistics model; the current approved atmosphere is retained. [Protected Decisions](V3_PROTECTED_DECISIONS.md#daiion-da2-da6) owns these decisions and the protected readiness/lifecycle assets.
+
+**Not verified here:** physical Samsung S25 Ultra, iPhone/Safari, older phones and social-media webviews; full child-route accessibility/regression; final subjective motion and safe-area acceptance. Browser viewport emulation is not device evidence. Human signoff remains pending; no additional implementation, commit, push or deployment is authorized by this record.
 
 ### Shared Shell transition QA backlog
 

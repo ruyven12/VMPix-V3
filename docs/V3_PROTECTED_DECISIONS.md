@@ -2,13 +2,13 @@
 
 ## Authority and use
 
-Status: **CURRENT / SPECIALIZED — index of existing decisions**. Portfolio record updated 2026-10-11, PASS 109AF, from explicit page-level approval; historical Wrestling migration remains PASS 9 (2026-09-10). This index records supplied approvals; it does not create them or supersede [Project Rules](PROJECT_RULES.md) (engineering law), [Experience Build Rules](V3_EXPERIENCE_BUILD_RULES.md) (process), or [World Bible](design/world-bible.md) (creative canon). Read the cited section before changing an indexed item. Report conflicts; do not resolve them by inference.
+Status: **CURRENT / SPECIALIZED — index of existing decisions**. Portfolio record updated 2026-10-11, PASS 109AF, from explicit page-level approval; historical Wrestling migration remains PASS 9 (2026-09-10). The DA2–DA6 Daïion protection record was added 2026-12-11 from explicit task instructions; final human signoff remains pending. This index records supplied approvals; it does not create them or supersede [Project Rules](PROJECT_RULES.md) (engineering law), [Experience Build Rules](V3_EXPERIENCE_BUILD_RULES.md) (process), or [World Bible](design/world-bible.md) (creative canon). Read the cited section before changing an indexed item. Report conflicts; do not resolve them by inference.
 
 Creative lock, source implementation, runtime/browser verification, physical-device QA, and human creative signoff are separate. See [Current State](CURRENT_STATE.md) for implementation and outstanding QA. PASS 109AF records the explicit Portfolio page-level signoff below; it performs no new browser tests or device checks and does not approve other experiences.
 
 **AI behavior:** protected does not mean frozen against scoped bug fixes, accessibility, compatibility, or performance improvements, or explicitly approved enhancements. These must preserve the approved behavior. AI may not incidentally redesign, restructure, rename, retime, replace, reinterpret, or refactor it away during unrelated work. Existing task authorization counts; this index adds no separate approval gate. Detailed source restrictions still apply.
 
-Each row supplies the item/status, scope/protection, allowed changes/approval boundary, and canonical reference/QA note. There are **14 general decisions across five protection categories and 10 migrated Wrestling records**, followed by a separate UNRESOLVED category.
+Each row supplies the item/status, scope/protection, allowed changes/approval boundary, and canonical reference/QA note. There are **14 general decisions across five protection categories and 10 migrated Wrestling records**, with later scoped Portfolio and Daïion records below and a separate UNRESOLVED category.
 
 ## LOCKED EXPERIENCE
 
@@ -84,6 +84,31 @@ Portfolio presentation, shared portal transport and shared world arrival/landing
 | Shared portal transport | Existing 580 / 560 / 380ms transport, artwork compensation and world-specific contour correction. | Preserve route/history semantics, landing readiness, cancellation and Back/re-entry. Open performance limits are recorded in Current State, not waived by page signoff. |
 
 Reduced motion resolves branding/HUDs immediately, displays the complete prompt briefly without fragments, disables continuous outward/idle motion and preserves selection, readiness and keyboard interaction. These are approved behaviors; PASS 109AF is documentation-only and does not rerun their verification.
+
+<a id="daiion-da2-da6"></a>
+
+## Daïion Landing — DA2–DA6 Protection Record
+
+**Source:** Chris's explicit DA2 artwork-readiness, DA3 accessibility/readiness, DA5 performance and DA6 final-verification instructions. These authorize preservation and scoped improvements; they do not constitute new owner page-level signoff. DA6 is verification/documentation only. [Current State — DA6](CURRENT_STATE.md#daiion-da6) records the technical GO recommendation, evidence, performance limits and pending human/device acceptance.
+
+| Protected decision / asset | Preservation boundary |
+| --- | --- |
+| Shell-owned `/wrestling` | Preserve Universal Shell ownership, existing Engine Bar, browser history and landing Engine Back to `/portfolio`. No competing lifecycle or routing implementation. |
+| DA2 artwork readiness | `battleground-main.png` must load and decode before cinematic reveal. Preserve cached readiness, bounded 10-second failure recovery, Retry, cancellation and duplicate-initialization safeguards. |
+| DA3 readiness presentation / identity | Normal preparation stays concealed behind the boot mask, without the temporary loading panel. Recovery UI appears only on failure. Preserve the accessible heading/region identity `Planet Daïion — The Wrestling Archive`, keyboard/focus behavior and reduced motion. |
+| Approved visible atmosphere / arrival | Preserve current ember density, heat shimmer, magma illumination, background, planet title/subtitle and arrival timing. Hidden-only rendering optimizations must not reduce visible quality or rebuild historical effect counts. |
+| Portal and navigation continuity | Preserve approved hub-to-Hall and cross-Hall portals, destination artwork/readiness, Engine choreography, Back wipe, cancellation, cleanup and same-Hall behavior. DA6 immediate Hall journeys do not reopen their design or approve a new transition engine. |
+| DA5 shared statistics | Landing initialization and Planet Stats share cached valid responses and in-flight requests. Current bounds: 60-second memory cache and 8-second timeout. Preserve independent consumer cancellation, request abort when no consumers remain, and distinct unavailable/error/confirmed-zero states. |
+| DA5 rendering safeguards | Preserve paused hidden atmosphere/Home effects and correctly timed fire-video suspension/resumption, removed hidden decode timers and skipped unchanged telemetry writes. Do not extend arrival timing to conceal performance problems. |
+
+### Accepted non-blocking deferrals — DA6
+
+- **Lore:** owner-written content forthcoming; no replacement copy invented by this signoff.
+- **Origins:** retain the existing presentation; content updates later.
+- **Archive Progress:** future implementation following Zhento's statistics model; not implemented or newly authorized by this record.
+- **Atmosphere:** retain the current approved appearance; optional redesign is not a release prerequisite.
+
+These deferrals are not release blockers. They do not waive the separate [shared Shell performance/device backlog](CURRENT_STATE.md#shared-shell-transition-qa-backlog). Historical W1–W10 below remain approval history, not instructions to reconstruct older density/count values. Final cinematic acceptance belongs to Chris.
 
 ## Historical Wrestling Signoffs — PASS 9 Migration
 
