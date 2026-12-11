@@ -33820,7 +33820,11 @@ button.hall-crusades-archive-crystal:focus-visible {
 .admin-shell .admin-facebook__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-shell .admin-facebook__actions > button { flex: 1 1 160px; inline-size: auto; }
 .admin-shell .admin-system .admin-facebook .admin-facebook__reserved { margin: 12px 0 0; }
-.admin-shell .admin-facebook button:focus-visible { outline: 2px solid #ecd7e2; outline-offset: 3px; }
+.admin-shell .admin-facebook a { display: inline-block; max-inline-size: 100%; margin-block-start: 12px; }
+.admin-shell .admin-facebook a[hidden] { display: none; }
+.admin-shell .admin-facebook a span { font-size: 10px; }
+.admin-shell .admin-system .admin-facebook .admin-facebook__feedback { margin: 12px 0 0; }
+.admin-shell .admin-facebook :is(button, a):focus-visible { outline: 2px solid #ecd7e2; outline-offset: 3px; }
 
 /* Admin 3A: API station content stays inside the existing Shell scroll owner. */
 .admin-shell .admin-console__standby[data-admin-open-api] { display: inline-grid; place-items: center; cursor: pointer; }

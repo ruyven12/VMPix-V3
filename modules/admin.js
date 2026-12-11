@@ -609,21 +609,46 @@
   });
 
 
-  // SP2: status only. No OAuth or publishing action exists in this controller.
+  // Facebook uses the existing in-memory Admin session; provider credentials stay on the backend.
   const facebookPanel = host.querySelector("[data-admin-facebook]");
   const facebookStatus = host.querySelector("[data-admin-facebook-status]");
   const facebookDetail = host.querySelector("[data-admin-facebook-detail]");
+  const facebookFeedback = host.querySelector("[data-admin-facebook-feedback]");
   const facebookCheck = host.querySelector("[data-admin-facebook-check]");
   const facebookConnect = host.querySelector("[data-admin-facebook-connect]");
-  const facebookRequired = Object.freeze(["META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION", "META_REDIRECT_URI", "FACEBOOK_PAGE_ID_TARGET"]);
-  let facebookRun = null;
+  const facebookLink = host.querySelector("[data-admin-facebook-authorize]");
+  const facebookRequired = Object.freeze(["META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION", "META_REDIRECT_URI", "FACEBOOK_PAGE_ID_TARGET", "FACEBOOK_TOKEN_ENCRYPTION_KEY", "DATABASE_URL"]);
+  const facebookErrors = Object.freeze({
+    AUTH_STATE: "The authorization link expired or was already used. Connect Facebook again.",
+    AUTH_DENIED: "Facebook authorization was canceled or declined. Your existing connection was not replaced.",
+    AUTH_SESSION: "The Admin session ended before authorization finished. Sign in and connect again.",
+    AUTH_CONFIG: "Facebook configuration is incomplete or invalid. Review the backend settings.",
+    AUTH_EXCHANGE: "Facebook could not complete authorization. Connect again to request a new link.",
+    AUTH_PERMISSION: "Facebook did not grant the required Page permissions. Reconnect and allow the requested access.",
+    AUTH_TARGET: "The configured Facebook Page was not available with permission to create content. Reconnect with the correct Page access.",
+    AUTH_TOKEN: "The Facebook connection could not be verified. Reconnect Facebook.",
+    AUTH_PROVIDER: "Facebook is temporarily unavailable. Try checking status again shortly.",
+    AUTH_STORAGE: "Secure connection storage is unavailable. Try again after the backend is ready.",
+    AUTH_CONFLICT: "Another authorization is already in progress. Finish it, then check status."
+  });
+  const facebookReturn = location.pathname === "/admin" && location.search.includes("station=system")
+    ? /^#facebook=(connected|AUTH_[A-Z_]+)$/.exec(location.hash)?.[1] : null;
+  let facebookNotice = Object.hasOwn(facebookErrors, facebookReturn) ? facebookReturn : null;
+  let facebookRun = null, facebookConfigured = false, facebookConnected = false;
+  let facebookLinkDeadline = 0, facebookExpiryTimer = null;
   function facebookAllowed() {
     return canEnterStation() && stage.dataset.adminView === "system" && systemPanel && !systemPanel.hidden && !systemPanel.hasAttribute("inert");
   }
+  function clearFacebookLink() {
+    clearTimeout(facebookExpiryTimer); facebookExpiryTimer = null; facebookLinkDeadline = 0;
+    if (facebookLink) { facebookLink.hidden = true; facebookLink.removeAttribute("href"); }
+  }
   function resetFacebook() {
-    facebookRun?.abort(); facebookRun = null;
+    facebookRun?.abort(); facebookRun = null; facebookConfigured = false; facebookConnected = false;
+    clearFacebookLink();
     if (facebookStatus) facebookStatus.textContent = "Connection not checked.";
     if (facebookDetail) facebookDetail.textContent = "Open this panel to check Facebook configuration.";
+    if (facebookFeedback) facebookFeedback.textContent = "";
   }
   function updateFacebookControl() {
     if (!facebookPanel || !facebookCheck || !facebookConnect) return;
@@ -631,61 +656,92 @@
     if (!allowed) resetFacebook();
     facebookCheck.disabled = !allowed || !!facebookRun;
     facebookCheck.textContent = facebookRun ? "Please wait…" : "Check status";
-    facebookConnect.disabled = true;
-    facebookConnect.setAttribute("aria-disabled", "true");
+    facebookConnect.disabled = !allowed || !!facebookRun || !facebookConfigured;
+    facebookConnect.setAttribute("aria-disabled", String(facebookConnect.disabled));
+    facebookConnect.textContent = facebookConnected ? "Reconnect Facebook" : "Connect Facebook";
     facebookPanel.setAttribute("aria-busy", String(!!facebookRun));
   }
   function displayFacebookStatus(data) {
-    // Configuration presence is not evidence of a verified Page connection.
-    // SP3 must supply and validate a connection-evidence contract before Connected is supported.
     if (!data || data.ok !== true || data.provider !== "facebook" || typeof data.configured !== "boolean" ||
-        data.connected !== false || data.connection?.evidence !== "none" || data.connection?.page !== null ||
-        data.capabilities?.oauth !== false || data.capabilities?.publishing !== false) return false;
+        typeof data.connected !== "boolean" || data.capabilities?.oauth !== data.configured || data.capabilities?.publishing !== false) return false;
     const config = data.configuration;
     if (!config || !Array.isArray(config.required) || config.required.length !== facebookRequired.length ||
         !facebookRequired.every((key, index) => config.required[index] === key && typeof config.present?.[key] === "boolean") ||
-        !Array.isArray(config.missing)) return false;
+        !Array.isArray(config.missing) || typeof config.valid !== "boolean" || config.valid !== data.configured) return false;
     const missing = facebookRequired.filter(key => !config.present[key]);
     if (config.missing.length !== missing.length || !missing.every((key, index) => config.missing[index] === key) ||
-        data.configured !== (missing.length === 0) || data.status !== (data.configured ? "not_connected" : "not_configured")) return false;
-    facebookStatus.textContent = data.configured ? "Not Connected" : "Not Configured";
-    facebookDetail.textContent = data.configured
-      ? "Required settings are present. A verified Facebook Page connection has not been established."
-      : "Missing settings: " + missing.join(", ") + ".";
+        data.configured && missing.length || ![null, "invalid_configuration"].includes(config.error_code) ||
+        data.error_code !== null && !Object.hasOwn(facebookErrors, data.error_code)) return false;
+    const connection = data.connection;
+    if (!connection || data.status !== (data.connected ? "connected" : data.configured ? "not_connected" : "not_configured")) return false;
+    if (data.connected) {
+      const verified = parseAdminTimestamp(connection.validated_at), deadline = connection.expires_at === null ? null : parseAdminTimestamp(connection.expires_at);
+      if (!data.configured || connection.evidence !== "meta_validated" || !/^\d{1,32}$/.test(connection.page?.id) ||
+          typeof connection.page?.name !== "string" || !connection.page.name.trim() || connection.page.name.length > 200 ||
+          !verified || verified.getTime() > Date.now() + 60000 || connection.expires_at !== null && (!deadline || deadline.getTime() <= Date.now())) return false;
+    } else if (connection.evidence !== "none" || connection.page !== null) return false;
+    facebookConfigured = data.configured; facebookConnected = data.connected;
+    facebookStatus.textContent = data.connected ? "Connected" : data.configured ? "Not Connected" : "Not Configured";
+    facebookDetail.textContent = data.connected
+      ? `${connection.page.name} · Page ${connection.page.id}. Verified ${formatAdminDateTime(connection.validated_at)}.`
+      : missing.length ? "Missing settings: " + missing.join(", ") + "."
+      : data.configured ? "Connect Facebook to authorize the configured Page. Publishing is not enabled."
+      : "Facebook settings are present but invalid. Review the backend configuration.";
+    facebookFeedback.textContent = facebookErrors[data.error_code || facebookNotice] || (data.connected ? "Facebook Page connection verified. Publishing is not enabled." : "");
     return true;
   }
-  async function facebookRequest() {
-    if (!prepareStationEntry() || !facebookAllowed() || !facebookPanel?.open || facebookRun) return;
+  function validFacebookAuthorization(data) {
+    try {
+      const deadline = parseAdminTimestamp(data?.expires_at)?.getTime();
+      const url = new URL(data?.authorization_url);
+      if (data?.ok !== true || !deadline || deadline <= Date.now() || url.origin !== "https://vmpix-data.onrender.com" ||
+          url.pathname !== "/api/facebook/oauth/authorize" || url.username || url.password || url.hash ||
+          [...url.searchParams].length !== 1 || !/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get("request") || "")) return null;
+      return { href: url.href, deadline: Math.min(deadline, Date.now() + 300000, expiresAt) };
+    } catch { return null; }
+  }
+  async function facebookRequest(startAuthorization = false) {
+    if (!prepareStationEntry() || !facebookAllowed() || !facebookPanel?.open || facebookRun || startAuthorization && !facebookConfigured) return;
+    clearFacebookLink();
     const ownController = new AbortController(), at = generation;
     facebookRun = ownController;
-    facebookStatus.textContent = "Checking configuration…";
-    facebookDetail.textContent = "";
+    if (startAuthorization) { facebookNotice = null; facebookFeedback.textContent = "Preparing a secure authorization link…"; }
+    else { facebookConfigured = false; facebookConnected = false; facebookStatus.textContent = "Checking connection…"; facebookDetail.textContent = ""; facebookFeedback.textContent = ""; }
     updateFacebookControl();
     const timer = setTimeout(() => ownController.abort(), 15000);
     const isCurrent = () => facebookRun === ownController && at === generation && facebookAllowed() && facebookPanel.open;
     try {
-      const response = await fetch("https://vmpix-data.onrender.com/api/admin/facebook/status", {
-        method: "GET", headers: { Accept: "application/json", "X-V3-Admin-Request": "1", Authorization: `Bearer ${bearer}` },
+      const response = await fetch(`https://vmpix-data.onrender.com/api/admin/facebook/${startAuthorization ? "oauth/start" : "status"}`, {
+        method: startAuthorization ? "POST" : "GET", headers: { Accept: "application/json", "X-V3-Admin-Request": "1", Authorization: `Bearer ${bearer}` },
         credentials: "omit", mode: "cors", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ownController.signal
       });
       if (facebookRun === ownController && at === generation && bearer && expiresAt <= Date.now()) {
         clearSession(); present("idle", "Your session has expired. Connect again."); return;
       }
       if (!isCurrent()) return;
-      if (response.status === 401) {
-        clearSession(); present("idle", "Your session has expired or ended. Connect again."); return;
-      }
+      if (response.status === 401) { clearSession(); present("idle", "Your session has expired or ended. Connect again."); return; }
+      const data = await response.json();
+      if (!isCurrent()) return;
       if (!response.ok) {
-        facebookStatus.textContent = "Status unavailable";
-        facebookDetail.textContent = response.status === 403 ? "Access denied. An authorized Admin session is required." : "Could not check Facebook. Please try again.";
+        if (!startAuthorization) facebookStatus.textContent = "Status unavailable";
+        facebookFeedback.textContent = (Object.hasOwn(facebookErrors, data?.error_code) ? facebookErrors[data.error_code] : "") || (response.status === 403 ? "Access denied. An authorized Admin session is required." : "Could not check Facebook. Please try again.");
         return;
       }
-      const data = await response.json();
-      if (isCurrent() && !displayFacebookStatus(data)) throw new Error("Invalid Facebook status");
+      if (startAuthorization) {
+        const authorization = validFacebookAuthorization(data);
+        if (!authorization) throw new Error("Invalid Facebook authorization");
+        facebookLink.href = authorization.href; facebookLinkDeadline = authorization.deadline; facebookLink.hidden = false;
+        facebookFeedback.textContent = "Continue to Facebook in a new tab. Select the configured Page and allow the requested permissions.";
+        facebookExpiryTimer = setTimeout(() => {
+          clearFacebookLink(); facebookFeedback.textContent = "The authorization link expired. Select Connect Facebook again.";
+        }, Math.max(0, facebookLinkDeadline - Date.now()));
+        facebookLink.focus({ preventScroll: true });
+      } else if (!displayFacebookStatus(data)) throw new Error("Invalid Facebook status");
     } catch {
       if (isCurrent()) {
-        facebookStatus.textContent = "Status unavailable";
-        facebookDetail.textContent = "Could not verify Facebook configuration. Please try again.";
+        clearFacebookLink();
+        if (!startAuthorization) { facebookConfigured = false; facebookConnected = false; facebookStatus.textContent = "Status unavailable"; }
+        facebookFeedback.textContent = startAuthorization ? "Could not prepare a safe authorization link. Check status and try again." : "Could not verify Facebook connection. Please try again.";
       }
     } finally {
       clearTimeout(timer);
@@ -696,7 +752,20 @@
     updateFacebookControl();
     if (facebookPanel.open && facebookAllowed()) facebookRequest();
   });
-  facebookCheck?.addEventListener("click", facebookRequest);
+  facebookCheck?.addEventListener("click", () => facebookRequest());
+  facebookConnect?.addEventListener("click", () => facebookRequest(true));
+  facebookLink?.addEventListener("click", event => {
+    if (!prepareStationEntry() || !facebookAllowed() || facebookLinkDeadline <= Date.now()) {
+      event.preventDefault(); clearFacebookLink();
+      facebookFeedback.textContent = "The authorization link is no longer available. Check status and connect again.";
+      return;
+    }
+    facebookFeedback.textContent = "Complete authorization in the new tab. Afterward, return here and select Check status.";
+    // Clear the one-use link after its user-activated navigation has started.
+    setTimeout(clearFacebookLink, 0);
+  });
+  // The callback fragment is only a display hint; Connected always requires backend evidence.
+  if (facebookReturn && facebookPanel) facebookPanel.open = true;
 
   // Public liveness only: this controller never receives the private Admin bearer.
   let signalGeneration = 0;

@@ -2430,7 +2430,9 @@
                     <button class="admin-imports__refresh" type="button" data-admin-facebook-check disabled>Check status</button>
                     <button class="admin-imports__refresh" type="button" data-admin-facebook-connect disabled aria-disabled="true" aria-describedby="admin-facebook-connect-note">Connect Facebook</button>
                   </div>
-                  <p class="admin-facebook__note admin-facebook__reserved" id="admin-facebook-connect-note">Connection setup is not available yet.</p>
+                  <p class="admin-facebook__note admin-facebook__reserved" id="admin-facebook-connect-note">Authorize only the configured Facebook Page. This does not publish anything.</p>
+                  <a class="admin-console__standby" data-admin-facebook-authorize target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Continue to Facebook <span>(new tab)</span></a>
+                  <p class="admin-facebook__feedback" role="status" aria-live="polite" aria-atomic="true" data-admin-facebook-feedback></p>
                 </div>
               </details>
               <footer class="admin-api__footer"><p role="status" aria-live="polite" aria-atomic="true" data-admin-system-feedback></p><button class="admin-console__logout" type="button" data-admin-system-logout>LOGOUT</button></footer>
