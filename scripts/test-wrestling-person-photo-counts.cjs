@@ -37,13 +37,13 @@ const base = { id: 61, slug: 'alec-price', name: 'Alec Price', teams: ['Bustah a
 for (const [label, fields, expected] of [
   ['complete positive', { photo_count: 1234, photo_count_status: 'complete', photo_count_complete: true, photo_count_source: 'postgres_verified' }, '1,234'],
   ['verified zero', { photo_count: 0, photo_count_status: 'complete', photo_count_complete: true, photo_count_source: 'postgres_verified' }, '0'],
-  ['partial positive', { photo_count: 0, photo_count_known: 1234, photo_count_known_status: 'partial', photo_count_status: 'partial', photo_count_source: 'postgres_partial' }, '1,234+'],
+  ['partial positive', { photo_count: 0, photo_count_known: 1234, photo_count_known_status: 'partial', photo_count_status: 'partial', photo_count_source: 'postgres_partial' }, '1,234'],
   ['partial zero', { photo_count: 0, photo_count_known: 0, photo_count_known_status: 'partial', photo_count_status: 'partial' }, '\u2014'],
   ['unknown zero', { photo_count: 0, photo_count_status: 'unavailable', photo_count_source: 'none' }, '\u2014'],
   ['legacy zero without verification', { photo_count: 0 }, '\u2014'],
   ['contradictory incomplete state', { photo_count: 7, photo_count_status: 'complete', photo_count_complete: false }, '\u2014'],
   ['blank is not verified zero', { photo_count: ' ', photo_count_status: 'complete' }, '\u2014'],
-  ['last-known-good separate from current subset', { photo_count: 900, photo_count_known: 120, photo_count_known_status: 'partial', photo_count_status: 'stale', photo_count_source: 'postgres_verified' }, '120+'],
+  ['last-known-good separate from current subset', { photo_count: 900, photo_count_known: 120, photo_count_known_status: 'partial', photo_count_status: 'stale', photo_count_source: 'postgres_verified' }, '120'],
   ['invalidated subset', { photo_count: 900, photo_count_known: null, photo_count_known_status: 'stale', photo_count_status: 'stale' }, '\u2014'],
   ['legacy positive', { photo_count: 77 }, '77']
 ]) {
@@ -56,15 +56,16 @@ for (const [label, fields, expected] of [
       ctx.writeHallOfChampionsPeopleArchiveCache(records);
       const restored = ctx.normalizeHallOfChampionsPeopleArchiveCachedRecords(cached.records);
       for (const row of [records[0], restored[0]]) {
+        assert.equal(row.photoCountPartial, fields.photo_count_known_status === 'partial' && fields.photo_count_known > 0);
         assert.equal(ctx.getWrestlingPersonDossierPrototypePhotoCount(row), expected);
-        assert.equal(ctx.formatHallOfChampionsArchiveRecordPhotoCount(row.photoCount, row.photoCountPartial),
+        assert.equal(ctx.formatHallOfChampionsArchiveRecordPhotoCount(row.photoCount),
           expected === '\u2014' ? expected : `${expected} Photos`);
       }
     }
   });
 }
 
-test('B5.2n both directory row renderers use the same partial marker', () => {
-  assert.equal((source.match(/formatHallOfChampionsArchiveRecordPhotoCount\(record\?\.photoCount, record\?\.photoCountPartial\)/g) || []).length, 2);
+test('both directory row renderers use the same photo-count formatter', () => {
+  assert.equal((source.match(/formatHallOfChampionsArchiveRecordPhotoCount\(record\?\.photoCount\)/g) || []).length, 2);
   assert.match(source, /setWrestlingPersonDossierPrototypeStatusItem\(workspace, "photos", getWrestlingPersonDossierPrototypePhotoCount\(record\)\)/);
 });

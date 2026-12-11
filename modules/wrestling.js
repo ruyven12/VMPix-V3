@@ -12522,8 +12522,8 @@ function getHallOfChampionsActiveWorkspaceMatches(modeName) {
   return [];
 }
 
-function formatHallOfChampionsArchiveRecordPhotoCount(photoCount, partial = false) {
-  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()}${partial ? "+" : ""} Photos` : "—";
+function formatHallOfChampionsArchiveRecordPhotoCount(photoCount) {
+  return Number.isFinite(photoCount) ? `${photoCount.toLocaleString()} Photos` : "—";
 }
 
 function captureHallOfChampionsReturn(prototypeShell, personRouteUrl = null) {
@@ -12615,7 +12615,7 @@ function appendHallOfChampionsArchiveRecord(list, record) {
       category.hidden = true;
     }
     photos.className = "hall-of-champions-workspace__record-photos";
-    const photoText = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount, record?.photoCountPartial);
+    const photoText = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount);
     photos.textContent = photoText;
     if (!photos.textContent) {
       photos.hidden = true;
@@ -12665,7 +12665,7 @@ function appendHallOfChampionsPortraitArchiveCard(list, record) {
       category.hidden = true;
     }
     photos.className = "hall-of-champions-workspace__portrait-photos";
-    photos.textContent = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount, record?.photoCountPartial);
+    photos.textContent = formatHallOfChampionsArchiveRecordPhotoCount(record?.photoCount);
     if (!photos.textContent) {
       photos.hidden = true;
     }
@@ -13175,7 +13175,7 @@ function getWrestlingPersonDossierPrototypeCount(record, fields) {
 
 function getWrestlingPersonDossierPrototypePhotoCount(record) {
   const state = getWrestlingPersonPhotoCountState(record);
-  return state.photoCount === null ? "—" : `${new Intl.NumberFormat("en-US").format(state.photoCount)}${state.photoCountPartial ? "+" : ""}`;
+  return state.photoCount === null ? "—" : new Intl.NumberFormat("en-US").format(state.photoCount);
 }
 
 function getWrestlingPersonDossierPrototypeArchiveStatus(record) {
