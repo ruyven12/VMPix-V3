@@ -33813,6 +33813,15 @@ button.hall-crusades-archive-crystal:focus-visible {
 .admin-shell .admin-calendar :is(button, a):focus-visible { outline: 2px solid #ecd7e2; outline-offset: 3px; }
 
 
+/* SP2: Facebook status uses the existing System station presentation. */
+.admin-shell .admin-facebook { min-inline-size: 0; margin-block-start: 12px; }
+.admin-shell .admin-system .admin-facebook p { margin: 0 0 12px; color: #e4d8e0; font: 12px/1.45 var(--font-display), sans-serif; overflow-wrap: anywhere; }
+.admin-shell .admin-facebook .admin-facebook__note { color: #bcaab7; }
+.admin-shell .admin-facebook__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-shell .admin-facebook__actions > button { flex: 1 1 160px; inline-size: auto; }
+.admin-shell .admin-system .admin-facebook .admin-facebook__reserved { margin: 12px 0 0; }
+.admin-shell .admin-facebook button:focus-visible { outline: 2px solid #ecd7e2; outline-offset: 3px; }
+
 /* Admin 3A: API station content stays inside the existing Shell scroll owner. */
 .admin-shell .admin-console__standby[data-admin-open-api] { display: inline-grid; place-items: center; cursor: pointer; }
 .admin-shell .admin-console__standby[data-admin-open-api] > span, .admin-shell .admin-console__standby[data-admin-open-api]::after { grid-area: 1 / 1; }

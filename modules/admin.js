@@ -352,6 +352,7 @@
   }
   function updateStationControl() {
     updateCalendarControl();
+    updateFacebookControl();
     apiOpen.disabled = !canEnterStation();
     apiOpen.setAttribute("aria-disabled", String(apiOpen.disabled));
     if (databaseOpen) { databaseOpen.disabled = !canEnterStation(); databaseOpen.setAttribute("aria-disabled", String(databaseOpen.disabled)); }
@@ -392,6 +393,7 @@
       if (!wasSystem && shouldFocus) focusTitle(systemTitle);
       updateStationControl();
       if (!wasSystem && calendarPanel?.open && calendarAllowed()) calendarRequest();
+      if (!wasSystem && facebookPanel?.open && facebookAllowed()) facebookRequest();
       return;
     }
     if (systemPanel) surface(systemPanel, false);
@@ -606,6 +608,95 @@
     calendarFeedback.textContent = "After finishing in Todoist, return and select Check status.";
   });
 
+
+  // SP2: status only. No OAuth or publishing action exists in this controller.
+  const facebookPanel = host.querySelector("[data-admin-facebook]");
+  const facebookStatus = host.querySelector("[data-admin-facebook-status]");
+  const facebookDetail = host.querySelector("[data-admin-facebook-detail]");
+  const facebookCheck = host.querySelector("[data-admin-facebook-check]");
+  const facebookConnect = host.querySelector("[data-admin-facebook-connect]");
+  const facebookRequired = Object.freeze(["META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION", "META_REDIRECT_URI", "FACEBOOK_PAGE_ID_TARGET"]);
+  let facebookRun = null;
+  function facebookAllowed() {
+    return canEnterStation() && stage.dataset.adminView === "system" && systemPanel && !systemPanel.hidden && !systemPanel.hasAttribute("inert");
+  }
+  function resetFacebook() {
+    facebookRun?.abort(); facebookRun = null;
+    if (facebookStatus) facebookStatus.textContent = "Connection not checked.";
+    if (facebookDetail) facebookDetail.textContent = "Open this panel to check Facebook configuration.";
+  }
+  function updateFacebookControl() {
+    if (!facebookPanel || !facebookCheck || !facebookConnect) return;
+    const allowed = facebookAllowed() && facebookPanel.open;
+    if (!allowed) resetFacebook();
+    facebookCheck.disabled = !allowed || !!facebookRun;
+    facebookCheck.textContent = facebookRun ? "Please wait…" : "Check status";
+    facebookConnect.disabled = true;
+    facebookConnect.setAttribute("aria-disabled", "true");
+    facebookPanel.setAttribute("aria-busy", String(!!facebookRun));
+  }
+  function displayFacebookStatus(data) {
+    // Configuration presence is not evidence of a verified Page connection.
+    // SP3 must supply and validate a connection-evidence contract before Connected is supported.
+    if (!data || data.ok !== true || data.provider !== "facebook" || typeof data.configured !== "boolean" ||
+        data.connected !== false || data.connection?.evidence !== "none" || data.connection?.page !== null ||
+        data.capabilities?.oauth !== false || data.capabilities?.publishing !== false) return false;
+    const config = data.configuration;
+    if (!config || !Array.isArray(config.required) || config.required.length !== facebookRequired.length ||
+        !facebookRequired.every((key, index) => config.required[index] === key && typeof config.present?.[key] === "boolean") ||
+        !Array.isArray(config.missing)) return false;
+    const missing = facebookRequired.filter(key => !config.present[key]);
+    if (config.missing.length !== missing.length || !missing.every((key, index) => config.missing[index] === key) ||
+        data.configured !== (missing.length === 0) || data.status !== (data.configured ? "not_connected" : "not_configured")) return false;
+    facebookStatus.textContent = data.configured ? "Not Connected" : "Not Configured";
+    facebookDetail.textContent = data.configured
+      ? "Required settings are present. A verified Facebook Page connection has not been established."
+      : "Missing settings: " + missing.join(", ") + ".";
+    return true;
+  }
+  async function facebookRequest() {
+    if (!prepareStationEntry() || !facebookAllowed() || !facebookPanel?.open || facebookRun) return;
+    const ownController = new AbortController(), at = generation;
+    facebookRun = ownController;
+    facebookStatus.textContent = "Checking configuration…";
+    facebookDetail.textContent = "";
+    updateFacebookControl();
+    const timer = setTimeout(() => ownController.abort(), 15000);
+    const isCurrent = () => facebookRun === ownController && at === generation && facebookAllowed() && facebookPanel.open;
+    try {
+      const response = await fetch("https://vmpix-data.onrender.com/api/admin/facebook/status", {
+        method: "GET", headers: { Accept: "application/json", "X-V3-Admin-Request": "1", Authorization: `Bearer ${bearer}` },
+        credentials: "omit", mode: "cors", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ownController.signal
+      });
+      if (facebookRun === ownController && at === generation && bearer && expiresAt <= Date.now()) {
+        clearSession(); present("idle", "Your session has expired. Connect again."); return;
+      }
+      if (!isCurrent()) return;
+      if (response.status === 401) {
+        clearSession(); present("idle", "Your session has expired or ended. Connect again."); return;
+      }
+      if (!response.ok) {
+        facebookStatus.textContent = "Status unavailable";
+        facebookDetail.textContent = response.status === 403 ? "Access denied. An authorized Admin session is required." : "Could not check Facebook. Please try again.";
+        return;
+      }
+      const data = await response.json();
+      if (isCurrent() && !displayFacebookStatus(data)) throw new Error("Invalid Facebook status");
+    } catch {
+      if (isCurrent()) {
+        facebookStatus.textContent = "Status unavailable";
+        facebookDetail.textContent = "Could not verify Facebook configuration. Please try again.";
+      }
+    } finally {
+      clearTimeout(timer);
+      if (facebookRun === ownController) { facebookRun = null; updateFacebookControl(); }
+    }
+  }
+  facebookPanel?.addEventListener("toggle", () => {
+    updateFacebookControl();
+    if (facebookPanel.open && facebookAllowed()) facebookRequest();
+  });
+  facebookCheck?.addEventListener("click", facebookRequest);
 
   // Public liveness only: this controller never receives the private Admin bearer.
   let signalGeneration = 0;

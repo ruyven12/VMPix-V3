@@ -2421,6 +2421,18 @@
                   <p class="admin-calendar__feedback" role="status" aria-live="polite" aria-atomic="true" data-admin-calendar-feedback></p>
                 </div>
               </details>
+              <details class="admin-facebook admin-api__uplink admin-api-section" data-admin-facebook aria-labelledby="admin-system-facebook-title">
+                <summary class="admin-api-section__summary"><h2 class="admin-api-section__title" id="admin-system-facebook-title">Facebook Publishing</h2></summary>
+                <div class="admin-api-section__body">
+                  <p role="status" aria-live="polite" aria-atomic="true" data-admin-facebook-status>Connection not checked.</p>
+                  <p class="admin-facebook__note" data-admin-facebook-detail>Open this panel to check Facebook configuration.</p>
+                  <div class="admin-facebook__actions">
+                    <button class="admin-imports__refresh" type="button" data-admin-facebook-check disabled>Check status</button>
+                    <button class="admin-imports__refresh" type="button" data-admin-facebook-connect disabled aria-disabled="true" aria-describedby="admin-facebook-connect-note">Connect Facebook</button>
+                  </div>
+                  <p class="admin-facebook__note admin-facebook__reserved" id="admin-facebook-connect-note">Connection setup is not available yet.</p>
+                </div>
+              </details>
               <footer class="admin-api__footer"><p role="status" aria-live="polite" aria-atomic="true" data-admin-system-feedback></p><button class="admin-console__logout" type="button" data-admin-system-logout>LOGOUT</button></footer>
             </div>
           </article>
