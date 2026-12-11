@@ -2363,7 +2363,7 @@ const routeNameToShellBackTarget = {
   "show-detail": routePaths.musicShows,
   "music-venues": routePaths.music,
   "music-venue-detail": routePaths.musicVenues,
-  wrestling: routePaths.home,
+  wrestling: routePaths.portfolio,
   "wrestling-route-not-found": routePaths.wrestling,
   "wrestling-shows": routePaths.wrestling,
   "wrestling-show-detail": routePaths.wrestlingShows,

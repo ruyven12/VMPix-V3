@@ -4941,6 +4941,7 @@ function getShellHistoryOrigin(route = getRouteFromUrl(), historyState = window.
         origin.origin !== location.origin || origin.username || origin.password || target.isUnknown ||
         target.canonicalUrl === current.canonicalUrl) return "";
     if (route.name === "music-venue-events" && target.canonicalUrl !== getMusicVenueRouteUrl(route.venueSlug)) return "";
+    if (route.name === "wrestling" && target.canonicalUrl !== routePaths.portfolio) return "";
     return target.canonicalUrl;
   } catch { return ""; }
 }
