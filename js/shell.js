@@ -5673,7 +5673,23 @@ function setActiveGlobalNav(targetName, options = {}) {
   });
 }
 
+let daiionAccessibleHeading = null;
 function setActiveGlobalNavForRoute(routeName, options = {}) {
+  const heading = document.getElementById("portfolio-title");
+  if (routeName === "wrestling" && heading) {
+    // The stable heading also labels the shared region; animated lettering stays decorative.
+    if (!daiionAccessibleHeading) {
+      const replacement = document.createElement("h1");
+      replacement.id = heading.id;
+      replacement.className = heading.className;
+      replacement.textContent = "Planet Daïion — The Wrestling Archive";
+      heading.replaceWith(replacement);
+      daiionAccessibleHeading = { original: heading, replacement };
+    }
+  } else if (daiionAccessibleHeading) {
+    daiionAccessibleHeading.replacement.replaceWith(daiionAccessibleHeading.original);
+    daiionAccessibleHeading = null;
+  }
   setActiveGlobalNav(routeNameToGlobalNavTarget[routeName] || "home", options);
 }
 
@@ -7869,11 +7885,20 @@ const DAIION_LANDING_ARTWORK_TIMEOUT_MS = 10000;
 let daiionLandingArtwork = null;
 let interruptedDaiionLandingArtwork = false;
 
+function releaseDaiionLandingBootMask(entry) {
+  if (!entry?.bootMasked) return;
+  entry.bootMasked = false;
+  document.documentElement.removeAttribute("data-v3-daiion-boot");
+  document.documentElement.removeAttribute("data-v3-booting");
+  document.body.inert = entry.wasBodyInert;
+}
+
 function cancelDaiionLandingArtwork() {
   const entry = daiionLandingArtwork;
   if (!entry) return;
   daiionLandingArtwork = null;
   clearTimeout(entry.timer);
+  releaseDaiionLandingBootMask(entry);
   entry.surface.remove();
   portfolioWorldGateway.inert = entry.wasInert;
   if (entry.wasHidden === null) portfolioWorldGateway.removeAttribute("aria-hidden");
@@ -7885,16 +7910,21 @@ function prepareDaiionLandingReveal() {
   cancelDaiionLandingArtwork();
   const surface = document.createElement("section");
   surface.className = "daiion-artwork-recovery";
+  surface.hidden = true;
   surface.setAttribute("aria-labelledby", "daiion-artwork-title");
-  surface.setAttribute("aria-busy", "true");
   surface.innerHTML = `<div class="daiion-artwork-recovery__panel">
     <h1 id="daiion-artwork-title">Daïion</h1>
-    <p role="status" aria-live="polite">Preparing the environment…</p>
+    <p role="status" aria-live="polite"></p>
     <button type="button" hidden>Retry</button>
   </div>`;
   const entry = { surface, context: v3RouteContext, timer: 0, failed: false,
+    bootMasked: true, wasBodyInert: document.body.inert,
     wasInert: portfolioWorldGateway.inert, wasHidden: portfolioWorldGateway.getAttribute("aria-hidden") };
   daiionLandingArtwork = entry;
+  // Retain the existing boot mask until decode, including Retry and uncached returns.
+  document.documentElement.setAttribute("data-v3-daiion-boot", "");
+  document.documentElement.setAttribute("data-v3-booting", "");
+  document.body.inert = true;
   shell.dataset.daiionArtwork = "loading";
   portfolioWorldGateway.inert = true;
   portfolioWorldGateway.setAttribute("aria-hidden", "true");
@@ -7912,9 +7942,10 @@ function prepareDaiionLandingReveal() {
       entry.artwork.image.removeAttribute("src");
     }
     shell.dataset.daiionArtwork = "failed";
-    surface.setAttribute("aria-busy", "false");
     surface.querySelector("p").textContent = "The environment couldn’t load. Please try again, or use Back to return to Portfolio.";
+    surface.hidden = false;
     retry.hidden = false;
+    releaseDaiionLandingBootMask(entry);
     if (document.activeElement === document.body || surface.contains(document.activeElement)) retry.focus();
   };
   retry.addEventListener("click", () => {
@@ -10466,8 +10497,8 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
     shouldPlayDirectPortfolioArrival: false,
     shouldPlayDirectPortfolioEntrySequence: PORTFOLIO_DIRECT_ENTRY_SEQUENCE_FOR_QA && initialRoute.name === "portfolio",
   });
-  // Preserve other routes' boot milestone; Home releases after all initialization below.
-  if (!document.documentElement.hasAttribute("data-v3-home-boot")) {
+  // Home owns its initialization milestone; Daïion additionally awaits decoded artwork.
+  if (!document.documentElement.hasAttribute("data-v3-home-boot") && !document.documentElement.hasAttribute("data-v3-daiion-boot")) {
     document.documentElement.removeAttribute("data-v3-booting");
     syncHomeEngageReadiness();
   }

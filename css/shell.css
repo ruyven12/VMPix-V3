@@ -1378,18 +1378,23 @@ button {
   }
 }
 
-/* Direct Daïion readiness sits below the unchanged, usable Engine Bar. */
+/* Daïion uses the existing boot mask; only a failed attempt presents recovery. */
+html[data-v3-daiion-boot] body {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 .site-shell[data-daiion-artwork] .portfolio-world-gateway {
   visibility: hidden !important;
   pointer-events: none !important;
 }
-.site-shell[data-shell-route="portfolio"][data-portfolio-gateway-world="battleground"].is-portfolio-world-gateway-active[data-daiion-artwork] .portfolio-engine {
+.site-shell[data-shell-route="portfolio"][data-portfolio-gateway-world="battleground"].is-portfolio-world-gateway-active[data-daiion-artwork="failed"] .portfolio-engine {
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
   transition: none !important;
 }
 
+.daiion-artwork-recovery[hidden] { display: none; }
 .daiion-artwork-recovery {
   position: fixed;
   inset: 0;
