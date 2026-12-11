@@ -2384,26 +2384,9 @@
                       <span class="admin-console__pixel" style="--pixel-order: 10"></span>
                       <span class="admin-console__pixel" style="--pixel-order: 11"></span>
                     </span>
-                    <div class="admin-console__station-body admin-calendar-station">
+                    <div class="admin-console__station-body">
                       <h2 id="admin-station-system">SYSTEM</h2>
-                      <details class="admin-calendar" data-admin-calendar>
-                        <summary>Calendar · Todoist</summary>
-                        <div class="admin-calendar__body">
-                          <p role="status" aria-live="polite" aria-atomic="true" data-admin-calendar-status>Connection not checked.</p>
-                          <p class="admin-calendar__counts" data-admin-calendar-counts hidden aria-live="polite" aria-atomic="true">
-                            <span data-admin-calendar-confirmed data-calendar-event-status="confirmed">Confirmed: —</span>
-                            <span data-admin-calendar-interested data-calendar-event-status="interested">Interested: —</span>
-                          </p>
-                          <p class="admin-calendar__note" data-admin-calendar-snapshot hidden></p>
-                          <p class="admin-calendar__note">Connect your account, then return here to check its status. This action does not enable public Calendar visibility.</p>
-                          <div class="admin-calendar__actions">
-                            <button type="button" data-admin-calendar-check disabled>Check status</button>
-                            <button type="button" data-admin-calendar-connect disabled>Connect Todoist</button>
-                          </div>
-                          <a data-admin-calendar-authorize target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Continue to Todoist <span>(opens a new tab)</span></a>
-                          <p class="admin-calendar__feedback" role="status" aria-live="polite" aria-atomic="true" data-admin-calendar-feedback></p>
-                        </div>
-                      </details>
+                      <button class="admin-console__standby" type="button" data-admin-open-system aria-label="Open System station" disabled aria-disabled="true"><span>ENTER</span></button>
                     </div>
                   </section>
                 <span class="admin-console__junction" aria-hidden="true"></span>
@@ -2415,6 +2398,30 @@
                   <button class="admin-console__logout" type="button" data-admin-console-logout>LOGOUT</button>
                 </div>
               </footer>
+            </div>
+          </article>
+          <article class="admin-system admin-api" data-admin-system-station hidden inert aria-hidden="true" aria-labelledby="admin-system-title">
+            <div class="admin-api__surface">
+              <header class="admin-api__heading"><div><h1 id="admin-system-title" tabindex="-1">Station 04 <em>//</em> System</h1><p>Connections &amp; Services</p></div><button class="admin-api__back" type="button" data-admin-system-back><span aria-hidden="true">←</span> BACK</button></header>
+              <details class="admin-calendar admin-api__uplink admin-api-section" data-admin-calendar aria-labelledby="admin-system-calendar-title">
+                <summary class="admin-api-section__summary"><h2 class="admin-api-section__title" id="admin-system-calendar-title">Calendar · Todoist</h2></summary>
+                <div class="admin-calendar__body admin-api-section__body">
+                  <p role="status" aria-live="polite" aria-atomic="true" data-admin-calendar-status>Connection not checked.</p>
+                  <p class="admin-calendar__counts" data-admin-calendar-counts hidden aria-live="polite" aria-atomic="true">
+                    <span data-admin-calendar-confirmed data-calendar-event-status="confirmed">Confirmed: —</span>
+                    <span data-admin-calendar-interested data-calendar-event-status="interested">Interested: —</span>
+                  </p>
+                  <p class="admin-calendar__note" data-admin-calendar-snapshot hidden></p>
+                  <p class="admin-calendar__note">Connect your account, then return here to check its status. This action does not enable public Calendar visibility.</p>
+                  <div class="admin-calendar__actions">
+                    <button class="admin-imports__refresh" type="button" data-admin-calendar-check disabled>Check status</button>
+                    <button class="admin-imports__refresh" type="button" data-admin-calendar-connect disabled>Connect Todoist</button>
+                  </div>
+                  <a class="admin-api__back" data-admin-calendar-authorize target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Continue to Todoist <span>(opens a new tab)</span></a>
+                  <p class="admin-calendar__feedback" role="status" aria-live="polite" aria-atomic="true" data-admin-calendar-feedback></p>
+                </div>
+              </details>
+              <footer class="admin-api__footer"><p role="status" aria-live="polite" aria-atomic="true" data-admin-system-feedback></p><button class="admin-console__logout" type="button" data-admin-system-logout>LOGOUT</button></footer>
             </div>
           </article>
           <article class="admin-api" data-admin-api-station hidden inert aria-hidden="true" aria-labelledby="admin-api-title">

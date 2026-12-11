@@ -4675,7 +4675,7 @@ function usesLegacyEngineCoverage(route = getRouteFromUrl()) {
 
 function isPrototypeEngineReturnRoute(route = getRouteFromUrl()) {
   if (usesLegacyEngineCoverage(route) || ['portfolio','wrestling-venues','wrestling-venue-detail','privacy','admin'].includes(route?.name)) return true;
-  if (route?.name === "admin" && ["api", "database", "imports"].includes(route.adminStation)) return true;
+  if (route?.name === "admin" && ["api", "database", "imports", "system"].includes(route.adminStation)) return true;
   return route?.name === "music" || route?.name === "music-bands" || route?.name === "band-detail" || route?.name === "set-detail" || route?.name === "music-shows" || route?.name === "wrestling-people-prototype" || route?.name === "wrestling-people" ||
     route?.name === "wrestling-person-detail" || route?.name === "wrestling" || route?.name === "wrestling-shows" || route?.name === "wrestling-show-detail" ||
     route?.name === "wrestling-match-detail" || route?.name === "wrestling-match-detail-photo";
@@ -4685,7 +4685,7 @@ function getPrototypeEngineReturnRoute(route = getRouteFromUrl()) {
   const origin = getShellHistoryOrigin(route);
   if (origin) return origin;
   if (usesLegacyEngineCoverage(route) || ['portfolio','wrestling-venues','wrestling-venue-detail','privacy','admin'].includes(route?.name)) return getShellBackTarget(route);
-  if (route?.name === "admin" && ["api", "database", "imports"].includes(route.adminStation)) return routePaths.admin;
+  if (route?.name === "admin" && ["api", "database", "imports", "system"].includes(route.adminStation)) return routePaths.admin;
   if (route?.name === "music" || route?.name === "music-bands" || route?.name === "band-detail" || route?.name === "set-detail" || route?.name === "music-shows") return getShellBackTarget(route);
   if (route?.name === "wrestling-people-prototype" || route?.name === "wrestling-people") return routePaths.wrestling;
   if (route?.name === "wrestling-person-detail") return routePaths.wrestlingPeople;
@@ -4760,7 +4760,7 @@ function updatePrototypeEngineReturnEmitter(route = getRouteFromUrl()) {
   const isActive = isPrototypeEngineReturnRoute(route);
   const coveredBackLabel = usesLegacyEngineCoverage(route) || ['portfolio','wrestling-venues','wrestling-venue-detail','privacy','admin'].includes(route?.name)
     ? 'Back to ' + getShellBackLabel(getShellBackTarget(route)) : '';
-  const backLabel = route?.name === "admin" && ["api", "database", "imports"].includes(route.adminStation) ? "Back to Core Control Deck" : {
+  const backLabel = route?.name === "admin" && ["api", "database", "imports", "system"].includes(route.adminStation) ? "Back to Core Control Deck" : {
     "music": "Back to Portfolio",
     "music-bands": "Back to Zhento",
     "music-shows": "Back to Zhento",
@@ -4963,7 +4963,7 @@ function getShellBackTarget(route = getRouteFromUrl(), historyState = window.his
   if (origin) return origin;
   if (route.name === "privacy") return routePaths.portfolio;
   if (route.name === "music-venue-events") return getMusicVenueRouteUrl(route.venueSlug);
-  if (route.name === "admin" && ["api", "database", "imports"].includes(route.adminStation)) return routePaths.admin;
+  if (route.name === "admin" && ["api", "database", "imports", "system"].includes(route.adminStation)) return routePaths.admin;
   if (route.name === "wrestling-people-prototype") return routePaths.wrestling;
 
   if (route.name === "band-detail") {
@@ -8843,11 +8843,11 @@ function trackAdminStation(element, name, complete, classOwner = element, holdFo
   else animation.finished.then(() => finish(), () => finish());
 }
 function handleAdminStationNavigation(event, station) {
-  if (!["api", "database", "imports", "deck"].includes(station)) return;
+  if (!["api", "database", "imports", "system", "deck"].includes(station)) return;
   const entering = station !== "deck";
   const route = getRouteFromUrl();
   if (route.name !== "admin" || !adminShell || adminShell.hidden || adminShell.hasAttribute("inert")) return;
-  const source = adminShell.querySelector(entering ? "[data-admin-console]" : route.adminStation === "database" ? "[data-admin-database-station]" : route.adminStation === "imports" ? "[data-admin-imports-station]" : "[data-admin-api-station]");
+  const source = adminShell.querySelector(entering ? "[data-admin-console]" : route.adminStation === "database" ? "[data-admin-database-station]" : route.adminStation === "imports" ? "[data-admin-imports-station]" : route.adminStation === "system" ? "[data-admin-system-station]" : "[data-admin-api-station]");
   if (!source || source.hidden || source.hasAttribute("inert") || adminStationTravel) return;
   if (entering && !window.V3AdminModule?.prepareStationEntry()) return;
   event.preventDefault();
@@ -8887,7 +8887,7 @@ function showAdminShell(route = getRouteFromUrl()) {
   if (!shell || !adminShell) return;
   const wasActive = !adminShell.hidden && !adminShell.hasAttribute("inert");
   const previousStation = adminShell.querySelector("[data-admin-stage]")?.dataset.adminView;
-  const station = ["api", "database", "imports"].includes(route.adminStation) ? route.adminStation : "deck";
+  const station = ["api", "database", "imports", "system"].includes(route.adminStation) ? route.adminStation : "deck";
   shell.classList.remove("is-placeholder-view", "is-music-nexus-view", "is-ring-archive-view", "is-wrestling-people-view", "is-wrestling-person-detail-view", "is-wrestling-venues-view", "is-wrestling-venue-detail-view", "is-wrestling-shows-view", "is-wrestling-show-detail-view", "is-wrestling-match-detail-view", "is-wrestling-match-gallery-view", "is-wrestling-lightbox-view", "is-about-view", "is-calendar-view", "is-contact-view", "is-connect-view");
   shell.classList.add("has-entered-hub", "is-module-view", "is-admin-view");
   homeFrame?.setAttribute("aria-hidden", "true");
@@ -8908,14 +8908,14 @@ function showAdminShell(route = getRouteFromUrl()) {
   adminShell.removeAttribute("inert");
   if (wasActive) window.V3AdminModule?.setStation(station);
   else window.V3AdminModule?.activate({ station });
-  const currentView = station === "api" ? "API" : station === "database" ? "Database" : station === "imports" ? "Imports" : "Admin Access";
+  const currentView = station === "api" ? "API" : station === "database" ? "Database" : station === "imports" ? "Imports" : station === "system" ? "System" : "Admin Access";
   setCurrentView(currentView);
-  setDocumentTitle(`${station === "api" ? "API Station" : station === "database" ? "Database Station" : station === "imports" ? "Imports Station" : "Admin Access"} - Voodoo Media V3.0.01`);
+  setDocumentTitle(`${station === "api" ? "API Station" : station === "database" ? "Database Station" : station === "imports" ? "Imports Station" : station === "system" ? "System Station" : "Admin Access"} - Voodoo Media V3.0.01`);
   setActiveGlobalNav("admin");
   setPortfolioEngineHudCurrentView(currentView);
   if (!wasActive) adminShell.querySelector(".admin-login:not([hidden]) h1")?.focus({ preventScroll: true });
   if (wasActive && previousStation !== station && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const arrival = adminShell.querySelector(station === "api" ? "[data-admin-api-station]" : station === "database" ? "[data-admin-database-station]" : station === "imports" ? "[data-admin-imports-station]" : "[data-admin-console]");
+    const arrival = adminShell.querySelector(station === "api" ? "[data-admin-api-station]" : station === "database" ? "[data-admin-database-station]" : station === "imports" ? "[data-admin-imports-station]" : station === "system" ? "[data-admin-system-station]" : "[data-admin-console]");
     if (arrival && !arrival.hidden && !arrival.hasAttribute("inert")) {
       arrival.classList.add("is-admin-station-arriving");
       trackAdminStation(arrival, "adminStationArrive", () => {});
@@ -10345,6 +10345,8 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
   adminShell?.querySelector("[data-admin-database-back]")?.addEventListener("click", event => handleAdminStationNavigation(event, "deck"));
   adminShell?.querySelector("[data-admin-open-imports]")?.addEventListener("click", event => handleAdminStationNavigation(event, "imports"));
   adminShell?.querySelector("[data-admin-imports-back]")?.addEventListener("click", event => handleAdminStationNavigation(event, "deck"));
+  adminShell?.querySelector("[data-admin-open-system]")?.addEventListener("click", event => handleAdminStationNavigation(event, "system"));
+  adminShell?.querySelector("[data-admin-system-back]")?.addEventListener("click", event => handleAdminStationNavigation(event, "deck"));
   initPortfolioBeaconHotspots();
   initPortfolioEngineLightning();
   initPrototypeEngineReturnEmitter();

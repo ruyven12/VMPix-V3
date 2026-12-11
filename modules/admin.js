@@ -61,6 +61,11 @@
   const importsTitle = host?.querySelector("#admin-imports-title");
   const importsLogout = host?.querySelector("[data-admin-imports-logout]");
   const importsFeedback = host?.querySelector("[data-admin-imports-feedback]");
+  const systemOpen = host?.querySelector("[data-admin-open-system]");
+  const systemPanel = host?.querySelector("[data-admin-system-station]");
+  const systemTitle = host?.querySelector("#admin-system-title");
+  const systemLogout = host?.querySelector("[data-admin-system-logout]");
+  const systemFeedback = host?.querySelector("[data-admin-system-feedback]");
   if (!host || !password || !toggle || !connect || !feedback || !stage || !loginPanel ||
       !loginTitle || !deck || !deckTitle || !deckFeedback || !deckLogout || !deckReturn || !returnLink ||
       !apiOpen || !apiPanel || !apiTitle || !apiLogout || !apiFeedback || !apiCheck ||
@@ -102,6 +107,7 @@
     surface(apiPanel, false);
     if (databasePanel) surface(databasePanel, false);
     if (importsPanel) surface(importsPanel, false);
+    if (systemPanel) surface(systemPanel, false);
     stage.dataset.adminView = "deck";
     cancelVisuals();
     surface(deck, false);
@@ -142,7 +148,7 @@
     deckReturn.appendChild(returnLink);
     surface(deck, true);
     host.setAttribute("aria-labelledby", "admin-console-title");
-    if (shouldFocus && !(["api", "database", "imports"].includes(requestedStation) && visualPhase === "ready")) focusTitle(deckTitle);
+    if (shouldFocus && !(["api", "database", "imports", "system"].includes(requestedStation) && visualPhase === "ready")) focusTitle(deckTitle);
   }
   function showDeck(shouldFocus = true) {
     cancelVisuals();
@@ -223,6 +229,8 @@
     if (databaseFeedback) databaseFeedback.textContent = message;
     if (importsLogout) { importsLogout.disabled = busy(); importsLogout.setAttribute("aria-busy", String(busy())); importsLogout.textContent = deckLogout.textContent; }
     if (importsFeedback) importsFeedback.textContent = message;
+    if (systemLogout) { systemLogout.disabled = busy(); systemLogout.setAttribute("aria-busy", String(busy())); systemLogout.textContent = deckLogout.textContent; }
+    if (systemFeedback) systemFeedback.textContent = message;
     renderPresentation(animateArrival);
     updateStationControl();
   }
@@ -348,6 +356,7 @@
     apiOpen.setAttribute("aria-disabled", String(apiOpen.disabled));
     if (databaseOpen) { databaseOpen.disabled = !canEnterStation(); databaseOpen.setAttribute("aria-disabled", String(databaseOpen.disabled)); }
     if (importsOpen) { importsOpen.disabled = !canEnterStation(); importsOpen.setAttribute("aria-disabled", String(importsOpen.disabled)); }
+    if (systemOpen) { systemOpen.disabled = !canEnterStation(); systemOpen.setAttribute("aria-disabled", String(systemOpen.disabled)); }
     updateImportOverviewControl();
     updateCensusControls();
     updateManualImportControls();
@@ -368,6 +377,24 @@
     const wasApi = stage.dataset.adminView === "api";
     const wasDatabase = stage.dataset.adminView === "database";
     const wasImports = stage.dataset.adminView === "imports";
+    const wasSystem = stage.dataset.adminView === "system";
+    const systemSelected = requestedStation === "system" && systemPanel && systemTitle && visualPhase === "ready" && bearer &&
+      (state === "authenticated" && expiresAt > Date.now() || wasSystem && ["logging-out", "logout-uncertain"].includes(state));
+    if (systemSelected) {
+      if (wasApi) resetSignal();
+      if (wasDatabase) { cancelDatabaseOverview(); cancelRecordsExplorer(); cancelRelationships(); cancelIntegrity(); }
+      if (wasImports) { cancelImportOverview(); cancelHistory(); cancelConflicts(); cancelShowResolver("You left Imports."); cancelCensus("You left Imports."); }
+      surface(loginPanel, false); surface(deck, false); surface(apiPanel, false);
+      if (databasePanel) surface(databasePanel, false);
+      if (importsPanel) surface(importsPanel, false);
+      surface(systemPanel, true);
+      stage.dataset.adminView = "system"; host.setAttribute("aria-labelledby", "admin-system-title");
+      if (!wasSystem && shouldFocus) focusTitle(systemTitle);
+      updateStationControl();
+      if (!wasSystem && calendarPanel?.open && calendarAllowed()) calendarRequest();
+      return;
+    }
+    if (systemPanel) surface(systemPanel, false);
     const importsSelected = requestedStation === "imports" && importsPanel && importsTitle && visualPhase === "ready" && bearer &&
       (state === "authenticated" && expiresAt > Date.now() || wasImports && ["logging-out", "logout-uncertain"].includes(state));
     if (importsSelected) {
@@ -406,7 +433,7 @@
       if (visualPhase === "ready") {
         surface(deck, true);
         host.setAttribute("aria-labelledby", "admin-console-title");
-        if ((wasApi || wasDatabase || wasImports) && shouldFocus) focusTitle(deckTitle);
+        if ((wasApi || wasDatabase || wasImports || wasSystem) && shouldFocus) focusTitle(deckTitle);
       }
     }
     updateStationControl();
@@ -427,7 +454,7 @@
   let calendarLinkDeadline = 0;
   let calendarExpiryTimer = null;
   function calendarAllowed() {
-    return canEnterStation() && stage.dataset.adminView === "deck" && !deck.hidden && !deck.hasAttribute("inert");
+    return canEnterStation() && stage.dataset.adminView === "system" && systemPanel && !systemPanel.hidden && !systemPanel.hasAttribute("inert");
   }
   function clearCalendarLink() {
     clearTimeout(calendarExpiryTimer);
@@ -4796,6 +4823,9 @@
   importsLogout?.addEventListener("click", () => {
     if (!importsPanel.hidden && !importsPanel.hasAttribute("inert")) logout();
   });
+  systemLogout?.addEventListener("click", () => {
+    if (!systemPanel.hidden && !systemPanel.hasAttribute("inert")) logout();
+  });
   password.addEventListener("keydown", (event) => {
     if (!available() || event.key !== "Enter" || event.isComposing || password.disabled) return;
     event.preventDefault(); connectAction();
@@ -4811,11 +4841,11 @@
     canEnterStation,
     prepareStationEntry,
     setStation(station) {
-      requestedStation = ["api", "database", "imports"].includes(station) ? station : "deck";
+      requestedStation = ["api", "database", "imports", "system"].includes(station) ? station : "deck";
       updateStationPresentation();
     },
     activate({ station = "deck" } = {}) {
-      requestedStation = ["api", "database", "imports"].includes(station) ? station : "deck";
+      requestedStation = ["api", "database", "imports", "system"].includes(station) ? station : "deck";
       cancelRequest(); active = true; clearPassword();
       present(bearer ? "unverified" : "idle", bearer ? "Checking your session…" : "Enter your password to connect securely.");
       if (bearer) checkSession();
