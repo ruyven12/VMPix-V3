@@ -702,6 +702,7 @@ function adoptPersistentWrestlingRoute(route, { worldName = "battleground" } = {
 }
 
 function syncRoute(route, options = {}) {
+  if (typeof cancelDaiionLandingArtwork === "function") cancelDaiionLandingArtwork();
   if (typeof syncIncidentRoute === "function" && syncIncidentRoute(route)) return;
   if (typeof syncContactRoute === "function" && syncContactRoute(route)) return;
   if (typeof syncCalendarRoute === "function" && syncCalendarRoute(route)) return;
@@ -817,11 +818,7 @@ function syncRoute(route, options = {}) {
     if (typeof setWrestlingPeoplePrototypeActive === "function") {
       setWrestlingPeoplePrototypeActive(false);
     }
-    const animationStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     showBattlegroundGatewayArrivalSurface();
-    if (typeof initDaiionArchiveStatsPanel === "function") {
-      initDaiionArchiveStatsPanel({ animationStartedAt });
-    }
     return;
   }
 

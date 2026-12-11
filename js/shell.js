@@ -2202,10 +2202,15 @@ const daiionGatewayArtworkReady = new Map();
 function prepareDaiionGatewayArtwork(worldName = "battleground") {
   if (!daiionGatewayArtworkReady.has(worldName)) {
     const image = new Image();
+    const request = { image, ready: false, promise: null };
     image.src = new URL(getPortfolioGatewayBackgroundSrc(worldName), location.origin + "/").href;
-    daiionGatewayArtworkReady.set(worldName, image.decode().then(() => true, () => { daiionGatewayArtworkReady.delete(worldName); return false; }));
+    request.promise = image.decode().then(() => { request.ready = true; return true; }, () => {
+      if (daiionGatewayArtworkReady.get(worldName) === request) daiionGatewayArtworkReady.delete(worldName);
+      return false;
+    });
+    daiionGatewayArtworkReady.set(worldName, request);
   }
-  return daiionGatewayArtworkReady.get(worldName);
+  return daiionGatewayArtworkReady.get(worldName).promise;
 }
 function releaseDaiionGatewayPassage(entry) {
   entry?.animations.forEach((animation) => animation.cancel());
@@ -7860,6 +7865,82 @@ function showMusicNexus(options = {}) {
   }
 }
 
+const DAIION_LANDING_ARTWORK_TIMEOUT_MS = 10000;
+let daiionLandingArtwork = null;
+let interruptedDaiionLandingArtwork = false;
+
+function cancelDaiionLandingArtwork() {
+  const entry = daiionLandingArtwork;
+  if (!entry) return;
+  daiionLandingArtwork = null;
+  clearTimeout(entry.timer);
+  entry.surface.remove();
+  portfolioWorldGateway.inert = entry.wasInert;
+  if (entry.wasHidden === null) portfolioWorldGateway.removeAttribute("aria-hidden");
+  else portfolioWorldGateway.setAttribute("aria-hidden", entry.wasHidden);
+  delete shell.dataset.daiionArtwork;
+}
+
+function prepareDaiionLandingReveal() {
+  cancelDaiionLandingArtwork();
+  const surface = document.createElement("section");
+  surface.className = "daiion-artwork-recovery";
+  surface.setAttribute("aria-labelledby", "daiion-artwork-title");
+  surface.setAttribute("aria-busy", "true");
+  surface.innerHTML = `<div class="daiion-artwork-recovery__panel">
+    <h1 id="daiion-artwork-title">Daïion</h1>
+    <p role="status" aria-live="polite">Preparing the environment…</p>
+    <button type="button" hidden>Retry</button>
+  </div>`;
+  const entry = { surface, context: v3RouteContext, timer: 0, failed: false,
+    wasInert: portfolioWorldGateway.inert, wasHidden: portfolioWorldGateway.getAttribute("aria-hidden") };
+  daiionLandingArtwork = entry;
+  shell.dataset.daiionArtwork = "loading";
+  portfolioWorldGateway.inert = true;
+  portfolioWorldGateway.setAttribute("aria-hidden", "true");
+  shell.append(surface);
+  const current = () => daiionLandingArtwork === entry && v3RouteContext === entry.context
+    && getRouteFromUrl().name === "wrestling";
+  const retry = surface.querySelector("button");
+  const fail = () => {
+    if (!current() || entry.failed) return;
+    entry.failed = true;
+    clearTimeout(entry.timer);
+    // Retire this stalled request so Retry cannot inherit its unresolved decode.
+    if (!entry.artwork.ready && daiionGatewayArtworkReady.get("battleground") === entry.artwork) {
+      daiionGatewayArtworkReady.delete("battleground");
+      entry.artwork.image.removeAttribute("src");
+    }
+    shell.dataset.daiionArtwork = "failed";
+    surface.setAttribute("aria-busy", "false");
+    surface.querySelector("p").textContent = "The environment couldn’t load. Please try again, or use Back to return to Portfolio.";
+    retry.hidden = false;
+    if (document.activeElement === document.body || surface.contains(document.activeElement)) retry.focus();
+  };
+  retry.addEventListener("click", () => {
+    if (!current() || !entry.failed) return;
+    retry.disabled = true;
+    prepareDaiionLandingReveal();
+  });
+  // A deadline offers recovery only; it never grants artwork readiness.
+  entry.timer = setTimeout(fail, DAIION_LANDING_ARTWORK_TIMEOUT_MS);
+  const artworkReady = prepareDaiionGatewayArtwork("battleground");
+  entry.artwork = daiionGatewayArtworkReady.get("battleground");
+  artworkReady.then((ready) => {
+    if (!current() || entry.failed) return;
+    if (!ready) { fail(); return; }
+    const restoreFocus = surface.contains(document.activeElement);
+    // Already-decoded promises settle before paint on warm returns; no extra hold.
+    applyPortfolioGatewayWorldBackground("battleground");
+    cancelDaiionLandingArtwork();
+    shell.classList.add("is-portfolio-world-arrived");
+    if (typeof initDaiionArchiveStatsPanel === "function") {
+      initDaiionArchiveStatsPanel({ animationStartedAt: performance.now() });
+    }
+    if (restoreFocus) prototypeEngineReturnControl?.focus({ preventScroll: true });
+  });
+}
+
 function showBattlegroundGatewayArrivalSurface() {
   if (!shell || !portfolioWorldGateway) {
     showPortfolioHubView();
@@ -7874,12 +7955,12 @@ function showBattlegroundGatewayArrivalSurface() {
   clearPortfolioDirectArrivalState();
   clearPortfolioGatewayPhaseTimer();
   clearPortfolioGatewayRouteHandoffTimer();
-  applyPortfolioGatewayWorldBackground("battleground");
+  clearPortfolioGatewayWorldBackground();
   applyPortfolioGatewaySettledFrame();
   applyPortfolioShellRouteContext();
   updatePrototypeEngineReturnEmitter(getRouteFromUrl());
   shell.classList.remove("is-module-view", "is-placeholder-view", "is-music-nexus-view", "is-ring-archive-view", "is-wrestling-people-view", "is-wrestling-person-detail-view", "is-wrestling-shows-view", "is-wrestling-show-detail-view", "is-wrestling-match-gallery-view", "is-wrestling-lightbox-view", "is-about-view", "is-calendar-view", "is-contact-view");
-  shell.classList.add("has-entered-hub", "has-portfolio-entry-constellation", "is-portfolio-world-gateway-active", "is-portfolio-world-arrived");
+  shell.classList.add("has-entered-hub", "has-portfolio-entry-constellation", "is-portfolio-world-gateway-active");
   shell.dataset.portfolioGatewayWorld = "battleground";
   shell.dataset.portfolioGatewayRoute = getPortfolioGatewayRoute("battleground");
   shell.dataset.portfolioGatewayState = "filling-screen";
@@ -7936,6 +8017,7 @@ function showBattlegroundGatewayArrivalSurface() {
     startButton.disabled = true;
     startButton.setAttribute("aria-busy", "false");
   }
+  prepareDaiionLandingReveal();
 }
 
 function showRingArchive() {
@@ -10507,6 +10589,8 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
     if (event.persisted) {
       cancelV3ResumeRestore();
       v3RouteContext = { ...v3RouteContext, navigationCause: 'bfcache', skipEntryAnimation: true, isResume: true, pending: false };
+      if (interruptedDaiionLandingArtwork && getRouteFromUrl().name === "wrestling") showBattlegroundGatewayArrivalSurface();
+      interruptedDaiionLandingArtwork = false;
       if (getRouteFromUrl().name === "set-detail" && setDossierVisit) {
         setDossierVisit.context = v3RouteContext;
         if (setFeaturedPhotoLoad) setFeaturedPhotoLoad.context = v3RouteContext;
@@ -10517,6 +10601,8 @@ if (shell && startButton && (window.v3HomeBoot?.beginInitialization() ?? true)) 
     }
   });
   window.addEventListener("pagehide", () => {
+    interruptedDaiionLandingArtwork = Boolean(daiionLandingArtwork);
+    cancelDaiionLandingArtwork();
     if (daiionGatewayTransition) {
       if (daiionGatewayTransition.promoted) daiionGatewayTransition.finishImmediately();
       else clearPortfolioGatewayState();
