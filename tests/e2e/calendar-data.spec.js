@@ -99,6 +99,32 @@ for (const [width, height] of [[360,800], [412,915], [1920,1080]]) {
         await noOverflow(page); await dismiss(page);
       });
 
+      test("public statuses keep their colors and update without duplicate events", async ({ page }, testInfo) => {
+        const state = controls.get(page);
+        state.respond = route => fulfillCalendar(route, payload([
+          event({ event_id: "interested-gig", title: "Possible performance", status: "interested" }),
+          event({ event_id: "confirmed-gig", title: "Booked performance", status: "confirmed" })
+        ]));
+        await open(page); await stateIs(page, "ready");
+        const interested = page.locator('.calendar-gig__kind[data-calendar-event-status="interested"]');
+        const confirmed = page.locator('.calendar-gig__kind[data-calendar-event-status="confirmed"]');
+        await expect(interested).toHaveText("INTERESTED");
+        await expect(interested).toHaveCSS("color", "rgb(241, 193, 110)");
+        await expect(confirmed).toHaveText("CONFIRMED");
+        await expect(confirmed).toHaveCSS("color", "rgb(139, 223, 167)");
+        await expect(page.locator(".calendar-gig")).toHaveCount(2);
+        await noOverflow(page); await capture(page, testInfo, "public-statuses"); await dismiss(page);
+        state.respond = route => fulfillCalendar(route, payload([event({ event_id: "interested-gig", status: "confirmed" })]));
+        await open(page); await stateIs(page, "ready");
+        await expect(page.locator(".calendar-gig")).toHaveCount(1);
+        await expect(interested).toHaveCount(0); await expect(confirmed).toHaveCount(1);
+        await dismiss(page);
+        state.respond = route => fulfillCalendar(route, payload([]));
+        await open(page); await stateIs(page, "empty");
+        await expect(page.locator(".calendar-gig")).toHaveCount(0);
+        await dismiss(page);
+      });
+
       test("a successful empty publication is explicitly empty", async ({ page }, testInfo) => {
         controls.get(page).respond = route => fulfillCalendar(route, payload([]));
         await open(page); await stateIs(page, "empty");

@@ -15370,6 +15370,8 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 .calendar-gig__copy { min-width: 0; }
 .calendar-overlay .calendar-gig__copy > p { margin-inline: auto; }
 .calendar-overlay .calendar-gig__kind { margin: 0 0 6px; color: #e3a4b4; font-size: .65rem; letter-spacing: .08em; line-height: 1.4; }
+.calendar-overlay .calendar-gig__kind[data-calendar-event-status="confirmed"] { color: #8bdfa7; }
+.calendar-overlay .calendar-gig__kind[data-calendar-event-status="interested"] { color: #f1c16e; }
 .calendar-overlay .calendar-gig h3 { margin: 0 0 8px; font-size: clamp(.94rem, 3.5vw, 1.2rem); line-height: 1.5; text-align: center; text-wrap: wrap; }
 .calendar-overlay .calendar-gig h3::after { display: none; }
 .calendar-overlay .calendar-gig__place { margin: 0; color: #c1c6d0; font-size: .75rem; line-height: 1.65; }

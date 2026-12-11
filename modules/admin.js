@@ -415,6 +415,10 @@
   const calendarPanel = host.querySelector("[data-admin-calendar]");
   const calendarStatus = host.querySelector("[data-admin-calendar-status]");
   const calendarFeedback = host.querySelector("[data-admin-calendar-feedback]");
+  const calendarCounts = host.querySelector("[data-admin-calendar-counts]");
+  const calendarConfirmed = host.querySelector("[data-admin-calendar-confirmed]");
+  const calendarInterested = host.querySelector("[data-admin-calendar-interested]");
+  const calendarSnapshot = host.querySelector("[data-admin-calendar-snapshot]");
   const calendarCheck = host.querySelector("[data-admin-calendar-check]");
   const calendarConnect = host.querySelector("[data-admin-calendar-connect]");
   const calendarLink = host.querySelector("[data-admin-calendar-authorize]");
@@ -437,6 +441,8 @@
     clearCalendarLink();
     if (calendarStatus) calendarStatus.textContent = "Connection not checked.";
     if (calendarFeedback) calendarFeedback.textContent = "";
+    if (calendarCounts) calendarCounts.hidden = true;
+    if (calendarSnapshot) calendarSnapshot.hidden = true;
   }
   function updateCalendarControl() {
     if (!calendarPanel) return;
@@ -479,6 +485,16 @@
     if (data.public_enabled) {
       calendarStatus.textContent += " Public visibility is enabled.";
     } else calendarStatus.textContent += " Public visibility is disabled.";
+    if (calendarCounts && calendarConfirmed && calendarInterested && calendarSnapshot) {
+      const counts = data.published_status_counts;
+      const validCounts = counts && [counts.confirmed, counts.interested].every(value => Number.isInteger(value) && value >= 0 && value <= 1000) &&
+        counts.confirmed + counts.interested === data.published_event_count && !!parseAdminTimestamp(data.last_successful_refresh);
+      calendarConfirmed.textContent = `Confirmed: ${validCounts ? counts.confirmed : "—"}`;
+      calendarInterested.textContent = `Interested: ${validCounts ? counts.interested : "—"}`;
+      calendarSnapshot.textContent = validCounts ? `Stored snapshot · Last sync: ${formatAdminDateTime(data.last_successful_refresh)}` : "Stored snapshot counts unavailable.";
+      calendarCounts.hidden = false;
+      calendarSnapshot.hidden = false;
+    }
     return true;
   }
   async function calendarRequest(startAuthorization = false) {
@@ -489,7 +505,11 @@
     const at = generation;
     calendarRun = ownController;
     calendarFeedback.textContent = startAuthorization ? "Preparing your authorization link…" : "Checking connection…";
-    if (!startAuthorization) { calendarConfiguration = null; calendarStatus.textContent = "Checking connection…"; }
+    if (!startAuthorization) {
+      calendarConfiguration = null; calendarStatus.textContent = "Checking connection…";
+      if (calendarCounts) calendarCounts.hidden = true;
+      if (calendarSnapshot) calendarSnapshot.hidden = true;
+    }
     updateCalendarControl();
     const timer = setTimeout(() => ownController.abort(), 15000);
     const isCurrent = () => calendarRun === ownController && at === generation && calendarAllowed() && calendarPanel.open;

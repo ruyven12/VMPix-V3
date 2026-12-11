@@ -33795,6 +33795,10 @@ button.hall-crusades-archive-crystal:focus-visible {
 .admin-shell .admin-calendar__body { padding: 0 12px 12px; overflow-wrap: anywhere; }
 .admin-shell .admin-calendar p { margin: 0 0 12px; color: #e4d8e0; font: 13px/1.5 var(--font-display), sans-serif; }
 .admin-shell .admin-calendar .admin-calendar__note { color: #bcaab7; font-size: 11px; }
+.admin-shell .admin-calendar__counts { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.admin-shell .admin-calendar__counts[hidden] { display: none; }
+.admin-shell .admin-calendar [data-calendar-event-status="confirmed"] { color: #8bdfa7; }
+.admin-shell .admin-calendar [data-calendar-event-status="interested"] { color: #f1c16e; }
 .admin-shell .admin-calendar__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-shell .admin-calendar button,
 .admin-shell .admin-calendar a { display: inline-block; min-block-size: 44px; max-inline-size: 100%; padding: 12px; border: 1px solid #8b354b; background: #270e18; color: #e4d8e0; font: 12px/1.4 var(--font-display), sans-serif; cursor: pointer; touch-action: manipulation; }

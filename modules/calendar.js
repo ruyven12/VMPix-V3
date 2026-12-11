@@ -33,7 +33,7 @@
     const ids = new Set();
     for (const event of payload.events) {
       if (!event || typeof event !== "object" || typeof event.event_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(event.event_id) ||
-          event.event_id.startsWith("tmp-") || ids.has(event.event_id) || event.status !== "confirmed" || !validText(event.title, 500) ||
+          event.event_id.startsWith("tmp-") || ids.has(event.event_id) || !["confirmed", "interested"].includes(event.status) || !validText(event.title, 500) ||
           !validDate(event.date) || typeof event.all_day !== "boolean" ||
           (event.all_day ? event.start_time !== null : typeof event.start_time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(event.start_time)) ||
           (event.location != null && !validText(event.location, 300)) || (event.description != null && !validText(event.description, 2000))) throw new Error("Calendar unavailable");
@@ -62,7 +62,9 @@
       const copy = element("div", "calendar-gig__copy");
       const hour = event.all_day ? null : Number(event.start_time.slice(0, 2));
       const time = event.all_day ? "All day" : `${hour % 12 || 12}:${event.start_time.slice(3)} ${hour < 12 ? "AM" : "PM"}`;
-      copy.append(element("p", "calendar-gig__kind", "CONFIRMED"), element("h3", "", event.title),
+      const statusLabel = element("p", "calendar-gig__kind", event.status.toUpperCase());
+      statusLabel.dataset.calendarEventStatus = event.status;
+      copy.append(statusLabel, element("h3", "", event.title),
         element("p", "calendar-gig__time", time), element("p", "calendar-gig__place", event.location || "Location to be announced."));
       if (event.description) copy.append(element("p", "calendar-gig__description", event.description));
       card.append(chip, copy);
