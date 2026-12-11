@@ -9005,6 +9005,35 @@ function handlePrivacyBack(event) {
   else navigateToRoute(getShellBackTarget(route), { navigationDirection: "back" });
 }
 
+// Story shares Trajectory's reading frame, while retaining normal routed Engine Back.
+let storyViewportFrame = 0;
+function measureStoryViewport() {
+  if (aboutShell?.getAttribute("aria-hidden") !== "false") return;
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop || 0;
+  const bottom = top + (viewport?.height || window.innerHeight);
+  const bounds = portfolioEngine?.getBoundingClientRect();
+  const engineStyle = portfolioEngine && getComputedStyle(portfolioEngine);
+  const settledTop = engineStyle ? window.innerHeight - (parseFloat(engineStyle.bottom) || 0) - portfolioEngine.offsetHeight : bottom;
+  const engineTop = bounds?.height ? Math.min(bounds.top, settledTop) : bottom;
+  aboutShell.style.setProperty("--trajectory-top", top + "px");
+  aboutShell.style.setProperty("--trajectory-height", Math.max(0, Math.min(bottom, engineTop) - top) + "px");
+}
+function scheduleStoryViewport() {
+  if (aboutShell?.getAttribute("aria-hidden") !== "false" || storyViewportFrame) return;
+  storyViewportFrame = requestAnimationFrame(() => { storyViewportFrame = 0; measureStoryViewport(); });
+}
+window.addEventListener("resize", scheduleStoryViewport, { passive: true });
+window.visualViewport?.addEventListener("resize", scheduleStoryViewport, { passive: true });
+window.visualViewport?.addEventListener("scroll", scheduleStoryViewport, { passive: true });
+shell?.addEventListener("portfolio:engine-ready", scheduleStoryViewport);
+if (typeof ResizeObserver === "function" && portfolioEngine) new ResizeObserver(scheduleStoryViewport).observe(portfolioEngine);
+aboutShell?.querySelector("[data-story-close]")?.addEventListener("click", event => {
+  if (getRouteFromUrl().name !== "about" || aboutShell.inert) return;
+  event.preventDefault();
+  performShellBack();
+});
+
 function showAboutShell() {
   if (!shell || !aboutShell) {
     return;
@@ -9049,8 +9078,11 @@ function showAboutShell() {
   }
   setHubChromeHidden(true);
   applyAboutMockState();
-  setCurrentView("About");
+  setCurrentView("The Story");
+  setDocumentTitle("The Story - Voodoo Media V3.0.01");
   setActiveGlobalNav("about");
+  measureStoryViewport();
+  aboutShell.querySelector("#about-title")?.focus({ preventScroll: true });
   if (startButton) {
     startButton.disabled = true;
     startButton.setAttribute("aria-busy", "false");
@@ -9415,7 +9447,7 @@ function getActiveShellScroller(route = getRouteFromUrl()) {
     "wrestling-match-gallery": wrestlingMatchGalleryShell,
     "wrestling-lightbox": wrestlingLightboxShell,
     calendar: calendarShell,
-    about: aboutShell,
+    about: aboutShell?.querySelector("[data-about-content-surface]"),
     privacy: privacyShell,
     contact: contactShell,
     connect: connectShell,

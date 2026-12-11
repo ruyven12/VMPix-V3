@@ -5995,6 +5995,7 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 
 /* The persistent rail uses one center cutout on Portfolio and world pages. */
+.site-shell[data-shell-route="about"] .engine-lightning-overlay,
 .site-shell[data-wrestling-venues-prototype="fields-of-conflict"]:not(:has([data-fields-of-conflict-detail-prototype])) .engine-lightning-overlay,
 .site-shell:is([data-shell-route="music-venues"], [data-shell-route="music-venue-detail"], [data-shell-route="music-people"], [data-shell-route="person-detail"], [data-shell-route="show-detail"]) .engine-lightning-overlay,
 .site-shell[data-shell-route="portfolio"]:not(.is-portfolio-world-arrived):not([data-world-landing-world]) .engine-lightning-overlay,
@@ -6827,6 +6828,7 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 }
 
 @media (min-width: 64rem) {
+  .site-shell[data-shell-route="about"] .engine-lightning-overlay,
   .site-shell[data-wrestling-venues-prototype="fields-of-conflict"]:not(:has([data-fields-of-conflict-detail-prototype])) .engine-lightning-overlay,
   .site-shell:is([data-shell-route="music-venues"], [data-shell-route="music-venue-detail"], [data-shell-route="music-people"], [data-shell-route="person-detail"], [data-shell-route="show-detail"]) .engine-lightning-overlay,
   .site-shell[data-shell-route="portfolio"]:not(.is-portfolio-world-arrived):not([data-world-landing-world]) .engine-lightning-overlay,
@@ -15320,6 +15322,24 @@ html[data-v3-booting][data-v3-home-boot] .site-shell.is-home-route :is(.home-arc
 @media (max-height: 480px) and (min-width: 600px) {
   .trajectory-overlay__content { padding-top: 24px; }
 }
+
+/* Story reuses Trajectory's frame above the same persistent Engine. */
+.story-shell[aria-hidden="true"] { display: none; }
+.site-shell[data-shell-route="about"] .shell-breadcrumb,
+.site-shell[data-shell-route="about"] .home-frame { display: none; }
+.site-shell[data-shell-route="about"] .public-home {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.story-shell .story-heading {
+  margin: 0 0 1.25em;
+  color: #c5b6b9;
+  font-size: .85rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.story-shell #about-title:focus { outline: none; }
 
 /* Calendar content within the approved CAL-14A modal frame. */
 .calendar-overlay { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); background: rgba(2, 3, 6, .62); }

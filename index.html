@@ -2106,25 +2106,33 @@
         </section>
       </section>
       <!-- Static site module shells: future data hydration should target these surfaces without changing route/nav state. -->
-      <section class="about-shell" aria-labelledby="about-title" aria-hidden="true" inert data-about-shell data-site-module-scope="about">
-        <header class="about-header">
-          <h2 class="about-title" id="about-title">ABOUT</h2>
-          <span class="about-divider" aria-hidden="true"></span>
-        </header>
-
-        <section class="v3-card v3-card--spotlight about-content" aria-labelledby="about-content-title" data-about-content-surface>
-          <h3 class="about-heading" id="about-content-title">ABOUT THE SITE</h3>
-          <p class="about-copy">
+      <section class="story-shell trajectory-overlay" aria-labelledby="about-title" aria-hidden="true" inert data-about-shell data-site-module-scope="about">
+        <div class="trajectory-overlay__frame">
+          <svg class="trajectory-overlay__rails" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path class="trajectory-overlay__edge" d="M24 1 H114 L140 19 H860 L886 1 H976 L999 24 V101 L992 113 V487 L999 499 V576 L976 599 H886 L860 581 H140 L114 599 H24 L1 576 V499 L8 487 V113 L1 101 V24 Z" />
+            <path class="trajectory-overlay__inset" d="M25 37 H115 L155 73 H845 L885 37 H975 M25 563 H115 L155 527 H845 L885 563 H975 M52 80 V195 L67 214 V386 L52 405 V520 M948 80 V195 L933 214 V386 L948 405 V520" />
+            <path class="trajectory-overlay__detail" d="M300 19 L320 32 H680 L700 19 M300 581 L320 568 H680 L700 581 M155 73 V527 M845 73 V527 M500 34 V125 M500 475 V566" />
+            <path class="trajectory-overlay__accent" d="M468 32 H532 M468 568 H532 M8 134 V204 M992 134 V204 M8 396 V466 M992 396 V466" />
+          </svg>
+          <button class="trajectory-overlay__close" type="button" aria-label="Close The Story" data-story-close><span aria-hidden="true"></span></button>
+          <div class="trajectory-overlay__content">
+            <h1 class="trajectory-overlay__title" id="about-title" tabindex="-1">The Story</h1>
+            <span class="trajectory-overlay__divider" aria-hidden="true"></span>
+            <section class="trajectory-overlay__reading" aria-labelledby="about-content-title" tabindex="0" data-about-content-surface>
+              <h2 class="story-heading" id="about-content-title">ABOUT THE SITE</h2>
+              <p>
             This site is a nearly-100% automated website using coding that reads from the native SmugMug system and creates it in a better customizable UI.
           </p>
-          <p class="about-copy">
+              <p>
             This website was also created in assistance with ChatGPT.
           </p>
-          <p class="about-copy">
+              <p>
             It is also an ever-evolving website and will need work like anything else. If it breaks, let me know.
           </p>
-          <div class="about-state-surface" aria-live="polite" hidden data-about-state-surface></div>
-        </section>
+              <div class="about-state-surface" aria-live="polite" hidden data-about-state-surface></div>
+            </section>
+          </div>
+        </div>
       </section>
       <section class="privacy-shell" aria-labelledby="privacy-title" aria-hidden="true" hidden inert data-privacy-shell>
         <article class="privacy-shell__article" data-privacy-article>
